@@ -4,14 +4,16 @@
 //
 // Deux environnements, choisis selon l'adresse du site (aucun fichier à changer entre test et production) :
 //   - production : bafibourse.com et toute autre adresse non listée ci-dessous ;
-//   - test : adresses commençant par test., staging. ou dev. (ex. test.bafibourse.com), adresses provisoires
+//   - test : le domaine de test stagingbafifinance.com, les adresses commençant par test., staging. ou dev.,
+//     les adresses provisoires
 //     de Hostinger (….hostingersite.com), versions de branche de Cloudflare (ex. dev.brvm-app.pages.dev),
 //     et l'ordinateur local.
 // TEST contient l'adresse et la clé publique du projet Supabase de test (bafi-finance-staging).
 const BAFI_PROD = { supabaseUrl: "https://ejdrhpxkzwipmkjqjhjx.supabase.co", supabaseKey: "sb_publishable_t9ioJzVSUWRDik4e55QxMg_QU6dXFDb" };
 const BAFI_TEST = { supabaseUrl: "https://sisumzamtwmqjhjtsuxo.supabase.co", supabaseKey: "sb_publishable_kbLnzLlOXoX-Fc7yAa0inw_nFDQUdwg" };
 const BAFI_HOTE = location.hostname;
-const BAFI_EST_TEST = /^(test|staging|dev)\./.test(BAFI_HOTE) || /\.hostingersite\.com$/.test(BAFI_HOTE)
+const BAFI_DOMAINES_TEST = ["stagingbafifinance.com", "www.stagingbafifinance.com"];
+const BAFI_EST_TEST = BAFI_DOMAINES_TEST.includes(BAFI_HOTE) || /^(test|staging|dev)\./.test(BAFI_HOTE) || /\.hostingersite\.com$/.test(BAFI_HOTE)
   || /^[^.]+\.[^.]+\.pages\.dev$/.test(BAFI_HOTE) || ["localhost", "127.0.0.1"].includes(BAFI_HOTE);
 window.BRVM_CONFIG = {
   ...(BAFI_EST_TEST && BAFI_TEST.supabaseUrl ? BAFI_TEST : BAFI_PROD),
