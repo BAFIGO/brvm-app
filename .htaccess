@@ -1,0 +1,8 @@
+# Hébergement Hostinger : le site se trouve dans le dossier site/ du répertoire.
+# Si Hostinger copie tout le répertoire, toutes les adresses sont renvoyées vers site/
+# (les autres dossiers, comme supabase/ ou .git/, ne sont donc jamais visibles).
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+RewriteCond %{REQUEST_URI} !^/site/
+RewriteRule ^(.*)$ /site/$1 [L]
