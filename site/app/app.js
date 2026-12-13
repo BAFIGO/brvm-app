@@ -256,9 +256,15 @@
 
   // Message de confirmation : texte, détail facultatif et boutons d'action (« Annuler », « Voir »).
   // Avec des boutons, il reste 8 s, et ne disparaît pas tant que le doigt ou le clavier est dessus.
+  // Le message passe au premier plan même quand une fenêtre (dialog modale) est ouverte : il est placé dans la
+  // fenêtre active (hors d'elle tout est inerte) et affiché en « popover » (couche supérieure, au-dessus du fond grisé).
+  // Sans cela, les messages de contrôle restaient cachés derrière la fenêtre (cahier CT-BAF-01 : CT-BAF-027, CT-BAF-030).
   function toast(msg, o = {}) {
-    const t = $("#toast"), actions = o.actions || [];
-    const cacher = () => { clearTimeout(toast.t); t.hidden = true; };
+    const t = (toast.el ??= $("#toast")), actions = o.actions || [];
+    const pop = typeof t.showPopover === "function";
+    if (pop && !t.hasAttribute("popover")) t.setAttribute("popover", "manual");
+    const ouvert = () => { try { return pop && t.matches(":popover-open"); } catch (e) { return false; } };
+    const cacher = () => { clearTimeout(toast.t); t.hidden = true; if (ouvert()) t.hidePopover(); if (t.parentNode !== document.body) document.body.appendChild(t); };
     const lancer = () => { clearTimeout(toast.t); toast.t = setTimeout(cacher, o.duree || (actions.length ? 8000 : 4000)); };
     t.innerHTML = `<div class="toast-txt"><b>${esc(msg)}</b>${o.detail ? `<span>${esc(o.detail)}</span>` : ""}</div>`
       + (actions.length ? `<div class="toast-act">${actions.map((a, i) => `<button type="button" class="btn link" data-i="${i}">${esc(a.label)}</button>`).join("")}</div>` : "");
@@ -266,7 +272,11 @@
     actions.forEach((a, i) => t.querySelector(`[data-i="${i}"]`).addEventListener("click", () => { cacher(); a.fn(); }));
     t.onpointerenter = t.onfocusin = () => clearTimeout(toast.t);
     t.onpointerleave = t.onfocusout = lancer;
+    const modale = [...document.querySelectorAll("dialog[open]")].reverse().find((d) => { try { return d.matches(":modal"); } catch (e) { return false; } });
+    if (ouvert()) t.hidePopover();                               // réaffiché ensuite : il repasse au-dessus de la dernière fenêtre
+    if (t.parentNode !== (modale || document.body)) (modale || document.body).appendChild(t);
     t.hidden = false;
+    if (pop) { try { t.showPopover(); } catch (e) { /* navigateur ancien : affichage simple */ } }
     lancer();
   }
   // Bouton « occupé » pendant l'envoi : il ne réagit plus (pas de double enregistrement) et le dit.
