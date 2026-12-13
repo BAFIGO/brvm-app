@@ -3,7 +3,8 @@
  *   Messages échangés, toujours avec la même origine que l'application (jamais « * ») :
  *     → jeu  : « profile » (initiales du prénom et du nom, rien d'autre) et « entry-noted » (une dépense ou un revenu
  *              vient d'être noté : ni montant ni libellé) ;
- *     ← jeu  : « open-budget » (le joueur veut noter une dépense) ; les autres messages sont ignorés pour l'instant. */
+ *     ← jeu  : « open-budget » (le joueur veut noter une dépense) et « close » (retour à l'écran précédent) ;
+ *              les autres messages sont ignorés pour l'instant. */
 (() => {
   "use strict";
   if (!window.BRVM_CONFIG?.jeu) return;
@@ -20,15 +21,23 @@
   }
   function envoyerProfil() { const ini = initiales(); if (ini) envoyer({ type: "profile", initials: ini }); }
 
-  // Le cadre remplit l'espace entre le haut du jeu et la barre du bas (ou le bas de l'écran)
+  // Plein écran : sur l'écran Jeu, l'en-tête, la barre du bas et les boutons flottants de l'application sont masqués
+  // (classe « en-jeu ») ; le jeu occupe tout l'écran et la page ne défile plus. Le jeu propose « Revenir à Bafi Finance ».
+  let precedent = "aujourdhui";
   function ajuster() {
-    if (!cadre || cadre.closest("[hidden]")) return;
-    const barre = document.querySelector(".barre-bas:not([hidden])") || document.querySelector(".tabs-bottom:not([hidden])");
-    const bas = barre ? barre.getBoundingClientRect().height : 0;
-    const haut = cadre.getBoundingClientRect().top + window.scrollY;
-    cadre.style.height = Math.max(420, Math.round(window.innerHeight - haut - bas - 10)) + "px";
+    const surJeu = location.hash.slice(1) === "jeu";
+    document.documentElement.classList.toggle("en-jeu", surJeu);
+    if (!cadre || !surJeu) return;
+    window.scrollTo(0, 0);
+    cadre.style.height = Math.round(window.visualViewport?.height || window.innerHeight) + "px";
   }
   addEventListener("resize", ajuster);
+  window.visualViewport?.addEventListener("resize", ajuster);
+  addEventListener("hashchange", (e) => {
+    const avant = new URL(e.oldURL).hash.slice(1);
+    if (avant && avant !== "jeu") precedent = avant;
+    requestAnimationFrame(ajuster);
+  });
 
   window.BafiJeu = {
     afficher(section) {
@@ -36,7 +45,7 @@
       if (cadre) { envoyerProfil(); requestAnimationFrame(ajuster); return; }
       const f = document.createElement("iframe");
       f.className = "jeu-cadre";
-      f.src = "../jeu/?v=0.18.0";
+      f.src = "../jeu/?v=0.19.0";
       f.title = "Jeu Bim Bim Crash";
       f.setAttribute("allow", "autoplay; fullscreen");
       f.addEventListener("load", () => { pret = true; envoyerProfil(); });
@@ -51,6 +60,7 @@
     const d = e.data;
     if (!d || typeof d !== "object" || d.source !== "bim-crash") return;
     if (d.type === "open-budget") window.BRVM_APP?.aller?.("budget");
+    else if (d.type === "close") window.BRVM_APP?.aller?.(precedent);
   });
   addEventListener("bafi:ecriture", () => envoyer({ type: "entry-noted" }));
 })();

@@ -1251,6 +1251,51 @@ $('subDone').addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preve
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('subDone').hidden) { closeSubDone(); return; } if (e.key === 'Escape') { $('lvl').classList.remove('on'); $('carnet').classList.remove('on'); $('mission').classList.remove('on'); if ($('daily').classList.contains('on')) closeDaily(); if ($('profil').classList.contains('on')) closeProfil(); } });
 addEventListener('resize', () => { if (G && !busy) { buildBoard(); renderHud(); } });
+
+// ---------- itération 19 : plus de place pour jouer sur téléphone ----------
+// Carte : un bouton « ••• » ouvre les compteurs secondaires et les poches ; une pastille signale ce qui attend.
+// Plateau : le son et la vibration passent derrière « ⚙ » ; la vibration n'est proposée que si le téléphone la permet
+// (iPhone : Safari ne donne pas accès au vibreur aux sites web).
+(function compacter() {
+  const hud = document.querySelector('#mapScreen .hud');
+  const more = document.createElement('button');
+  more.type = 'button'; more.id = 'hMore'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'hudMore');
+  more.setAttribute('aria-label', 'Plus : jours, série, carnet, mission, cadeau et poches');
+  more.innerHTML = '<span aria-hidden="true">•••</span><i class="cdot" hidden></i>';
+  const panel = document.createElement('div');
+  panel.id = 'hudMore'; panel.hidden = true; panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', 'Mes compteurs');
+  panel.innerHTML = '<p class="hmTitre">Bim Bim <span>Crash</span></p>';
+  [$('hStreak') && $('hStreak').closest('.chip'), $('hSerieChip'), $('hCarnet'), $('hMission'), $('hDaily'), document.querySelector('#mapScreen .poches')]
+    .forEach((n) => { if (n) panel.append(n); });
+  if (parentOrigin()) {               // dans l'application Bafi Finance : un bouton pour y revenir
+    const q = document.createElement('button');
+    q.type = 'button'; q.className = 'hmQuitter'; q.textContent = '← Revenir à Bafi Finance';
+    q.onclick = () => { fermer(); emit('close', {}); };
+    panel.append(q);
+  }
+  hud.append(more, panel);
+  function fermer() { panel.hidden = true; more.setAttribute('aria-expanded', 'false'); }
+  more.onclick = (e) => { e.stopPropagation(); const o = panel.hidden; panel.hidden = !o; more.setAttribute('aria-expanded', String(o)); if (o) tone(660, 0.06, 'triangle'); };
+  panel.addEventListener('click', (e) => { if (e.target.closest('button') && !e.target.closest('.hmQuitter')) setTimeout(fermer, 0); });
+  document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('#hudMore,#hMore')) fermer(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { fermer(); more.focus(); } });
+  const pastille = () => { more.querySelector('.cdot').hidden = !panel.querySelector('.cdot:not([hidden])'); };
+  new MutationObserver(pastille).observe(panel, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  pastille();
+
+  // plateau : ⚙ ouvre son et vibration
+  const tools = document.querySelector('#game .tools');
+  const pop = document.createElement('div');
+  pop.className = 'tpop'; pop.hidden = true; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Réglages');
+  pop.append($('gSound'), $('gVib'));
+  if (!('vibrate' in navigator)) $('gVib').hidden = true;
+  const gear = document.createElement('button');
+  gear.id = 'gGear'; gear.type = 'button'; gear.textContent = '⚙'; gear.setAttribute('aria-label', 'Réglages : son et vibration');
+  gear.setAttribute('aria-expanded', 'false');
+  gear.onclick = (e) => { e.stopPropagation(); const o = pop.hidden; pop.hidden = !o; gear.setAttribute('aria-expanded', String(o)); };
+  tools.append(gear, pop);
+  document.addEventListener('click', (e) => { if (!pop.hidden && !e.target.closest('.tools')) { pop.hidden = true; gear.setAttribute('aria-expanded', 'false'); } });
+})();
 paintToggles();
 renderMap();
 renderSplash();

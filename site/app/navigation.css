@@ -208,6 +208,10 @@ body.en-onboarding .barre-bas { display: none; }
 body.avec-barre .defile, body.nav-tiroir.avec-barre .defile { left: auto !important; right: max(12px, env(safe-area-inset-right)) !important;
   bottom: calc(84px + 12px + env(safe-area-inset-bottom)) !important; }
 
-/* Écran « Bim Bim Crash » : le jeu occupe toute la place sous l'en-tête */
-.vue-jeu { padding: 0 !important; max-width: none !important; }
-.jeu-cadre { display: block; width: 100%; height: 70dvh; border: 0; border-radius: 18px; background: #151A4A; }
+/* Écran « Bim Bim Crash » en plein écran : rien de l'application ne reste autour du jeu, la page ne défile pas */
+html.en-jeu, html.en-jeu body { overflow: hidden; overscroll-behavior: none; }
+html.en-jeu #bandeau-env, html.en-jeu .topbar, html.en-jeu #annonce, html.en-jeu .barre-bas, html.en-jeu .tabs-bottom,
+html.en-jeu .fab-ia, html.en-jeu .defile, html.en-jeu #fab-coffre { display: none !important; }
+html.en-jeu #main { padding: 0 !important; margin: 0 !important; }
+.vue-jeu { padding: 0 !important; max-width: none !important; min-height: 0 !important; animation: none !important; transform: none !important; }
+.jeu-cadre { position: fixed; z-index: 20; left: 0; top: 0; width: 100%; height: 100vh; height: 100dvh; border: 0; background: #0E1440; }

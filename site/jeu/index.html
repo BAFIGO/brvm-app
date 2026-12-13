@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.18.0">
+<meta name="bim-crash-version" content="0.19.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -504,6 +504,30 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 }
 @media (prefers-reduced-motion:reduce){#subDone .sdConf{display:none}}
 @media (max-height:600px){#subDone .sdHero{height:110px}#subDone .sdHero #sdTro{width:88px;margin-left:-44px}#subDone .sdHero #sdBB{width:64px}#subDone h2{font-size:32px}}
+
+/* itération 19 : écran plus grand sur téléphone (retour utilisateur du 13/12)
+   Carte : seules les vies et les cauris restent visibles ; le reste (jours, série, carnet, mission, cadeau, poches)
+   s'ouvre avec le bouton « ••• ». Plateau : Bim Bim plus petit, bulle sur deux à trois lignes, son et vibration
+   rangés derrière la roue « ⚙ ». */
+.hud{position:relative;z-index:30;flex-wrap:nowrap;padding:8px 10px 4px}
+.hud .title{display:none}
+#hMore{margin-left:auto;position:relative;width:44px;height:36px;border-radius:999px;background:rgba(255,255,255,.95);color:var(--ind);font-weight:900;font-size:18px;letter-spacing:1px;box-shadow:0 2px 0 rgba(30,33,97,.18);display:grid;place-items:center;flex:none}
+#hMore[aria-expanded="true"]{background:var(--ind);color:#fff}
+#hMore .cdot{position:absolute;top:2px;right:2px}
+#hudMore{position:absolute;left:8px;right:8px;top:calc(100% + 4px);background:rgba(244,249,255,.98);border-radius:18px;padding:10px;box-shadow:0 12px 30px rgba(14,20,64,.28);display:flex;flex-wrap:wrap;gap:6px}
+#hudMore[hidden]{display:none}
+#hudMore .poches{padding:4px 0 0;width:100%}
+#hudMore .hmTitre{width:100%;margin:0 0 2px 4px;font:800 18px/1 'Baloo 2','Trebuchet MS',system-ui,sans-serif;color:var(--ind)}
+#hudMore .hmTitre span{color:var(--amb)}
+#hudMore .hmQuitter{width:100%;margin-top:4px;border-radius:14px;padding:10px;background:var(--ind);color:#fff;font-weight:800}
+.gfoot{align-items:center;gap:6px;padding:0 10px calc(8px + env(safe-area-inset-bottom))}
+.gfoot img{width:52px}
+.bubble{font-size:13px;line-height:1.3;padding:6px 10px;margin-bottom:0;min-height:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tools{position:relative;grid-template-columns:repeat(2,40px);margin-bottom:0}
+.tools button{width:40px;height:40px;border-radius:12px}
+.tools .tpop{position:absolute;right:0;bottom:calc(100% + 6px);display:flex;gap:6px;padding:6px;border-radius:14px;background:rgba(14,20,64,.92);box-shadow:0 8px 20px rgba(0,0,0,.3)}
+.tools .tpop[hidden]{display:none}
+#gGear[aria-expanded="true"]{background:#fff;color:var(--ind)}
 </style>
 
 </head>
@@ -663,12 +687,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   </div>
 </div>
 
-<script src="jeu-1.js?v=0.18.0"></script>
-<script src="jeu-2.js?v=0.18.0"></script>
-<script src="jeu-3.js?v=0.18.0"></script>
-<script src="jeu-4.js?v=0.18.0"></script>
-<script src="jeu-5.js?v=0.18.0"></script>
-<script src="jeu-6.js?v=0.18.0"></script>
-<script src="jeu-7.js?v=0.18.0"></script>
+<script src="jeu-1.js?v=0.19.0"></script>
+<script src="jeu-2.js?v=0.19.0"></script>
+<script src="jeu-3.js?v=0.19.0"></script>
+<script src="jeu-4.js?v=0.19.0"></script>
+<script src="jeu-5.js?v=0.19.0"></script>
+<script src="jeu-6.js?v=0.19.0"></script>
+<script src="jeu-7.js?v=0.19.0"></script>
 </body>
 </html>
