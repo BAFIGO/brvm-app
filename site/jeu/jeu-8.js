@@ -11,10 +11,11 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 let S;
 try { S = PR.sanitize(JSON.parse(localStorage.getItem(KEY) || 'null'), now()); } catch (e) { S = PR.fresh(now()); }
 // itération 8 : réglages lus champ par champ (aucune autre clé gardée) ; vibration désactivable comme dans les réglages des jeux du genre
-let settings = { sound: true, vib: true };
-try { const r = JSON.parse(localStorage.getItem(KEY + '.reglages') || '{}') || {}; settings.sound = r.sound !== false; settings.vib = r.vib !== false; } catch (e) {}
+let settings = { sound: true, vib: true, fs: false };
+try { settings.fs = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); } catch (e) {}
+try { const r = JSON.parse(localStorage.getItem(KEY + '.reglages') || '{}') || {}; settings.sound = r.sound !== false; settings.vib = r.vib !== false; if (typeof r.fs === 'boolean') settings.fs = r.fs; } catch (e) {}
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEY + '.reglages', JSON.stringify({ sound: !!settings.sound, vib: !!settings.vib })); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEY + '.reglages', JSON.stringify({ sound: !!settings.sound, vib: !!settings.vib, fs: !!settings.fs })); } catch (e) {}
 }
 // L'appli Bafi Finance (brvm-app) peut écouter ces événements pour synchroniser la progression.
 // Sécurité (itération 2) : on n'envoie qu'à une page parente dont l'origine est connue, jamais à '*'.
@@ -80,17 +81,31 @@ const MOVES_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.
 const TIER_MSG = { difficile: 'Niveau difficile : prends ton temps, regarde bien avant de jouer.', 'tres-difficile': 'Niveau très difficile : il faut souvent plusieurs essais. La patience paie !' };
 
 // ---------- carte ----------
-const STEP_Y = 96, TOP = 70, BAND_H = 64;
+const STEP_Y = 96, TOP = 280, BAND_H = 64;
+// itération 19 : entre deux sous-mondes, une porte sur la route (espace GAP_SUB) ; entre deux mondes, le chemin est plus
+// long (GAP_WORLD), comme entre deux mondes de Candy Crush. Porte 0 = départ ; en haut, l'arrivée.
+const GAP_SUB = 170, GAP_WORLD = 204;
 function layout() {
   // du bas (niveau 1) vers le haut, comme dans les maquettes : la carte se lit en montant
-  const pts = []; let y = 0;
+  const pts = [], gates = []; let y = 0;
   for (let i = 0; i < P.count; i++) {
-    if (i % 10 === 0) y += BAND_H;
+    if (i % 10 === 0) {
+      const k = i / 10, world = k > 0 && P.SUBS[k][0] !== P.SUBS[k - 1][0], gap = world ? GAP_WORLD : GAP_SUB;
+      gates.push({ k, world, y: y + gap / 2 });
+      y += gap;
+    }
     const x = 50 + 30 * Math.sin(i * 0.9);
     pts.push({ x, y: y + STEP_Y / 2 }); y += STEP_Y;
   }
   const H = y + TOP;
-  return { H, pts: pts.map((p) => ({ x: p.x, y: H - p.y })) };
+  const flip = (p) => ({ x: p.x, y: H - p.y });
+  const P2 = pts.map(flip);
+  // la porte est posée sur la route : x pris sur le segment qui relie le dernier niveau d'avant et le premier d'après
+  const G2 = gates.map((g) => {
+    const a = g.k > 0 ? pts[g.k * 10 - 1] : { x: pts[0].x, y: 0 }, b = pts[g.k * 10], f = (g.y - a.y) / (b.y - a.y);
+    return { k: g.k, world: g.world, x: a.x + (b.x - a.x) * f, y: H - g.y };
+  });
+  return { H, pts: P2, gates: G2, start: { x: pts[0].x, y: H }, end: { x: 50, y: 150 } };
 }
 const LAY = layout();
 // itération 10 : décor propre à chaque monde, comme les épisodes des grands jeux du genre (images fixes, aucun réseau)
@@ -102,9 +117,9 @@ function worldSpans() {
 }
 function decoHTML() {
   return worldSpans().map((w, k, all) => {
-    const top = k === all.length - 1 ? 0 : LAY.pts[w.i1].y - STEP_Y / 2 - BAND_H / 2;
-    const bottom = k === 0 ? LAY.H : LAY.pts[w.i0].y + STEP_Y / 2 + BAND_H / 2;
-    return '<div class="deco w-' + WORLD_KEY[w.world] + '" aria-hidden="true" style="top:' + top + 'px;height:' + (bottom - top) + 'px"><span class="wt" style="bottom:' + (BAND_H + 6) + 'px">Monde ' + esc(w.world) + '</span></div>';
+    const top = k === all.length - 1 ? 0 : LAY.gates[(w.i1 + 1) / 10].y;
+    const bottom = k === 0 ? LAY.H : LAY.gates[w.i0 / 10].y;
+    return '<div class="deco w-' + WORLD_KEY[w.world] + '" aria-hidden="true" style="top:' + top + 'px;height:' + (bottom - top) + 'px"><span class="wt" style="bottom:' + (GAP_WORLD / 2 + 54) + 'px">Monde ' + esc(w.world) + '</span></div>';
   }).join('');
 }
 function renderMap(celeb) {
@@ -119,14 +134,10 @@ function renderMap(celeb) {
   const cur = PR.current(S), path = $('path');
   path.style.height = LAY.H + 'px';
   let html = decoHTML();
-  // bandeaux des sous-mondes
-  P.SUBS.forEach((s, si) => {
-    const first = LAY.pts[si * 10];
-    html += '<div class="band" style="top:' + (first.y + STEP_Y / 2 - 6) + 'px;background:' + P.WORLD_COLORS[s[0]] + '">' + s[0] + ' · ' + s[1] +
-      '<small>' + (si === 8 ? 'Poches pleines = la Bourse s’ouvre · ' : '') + masteryText(PR.maitriseOf(S, si)) + '</small></div>';
-  });
-  // chemin
+  // chemin, puis les portes des sous-mondes (itération 19, à la place des bandeaux) et l'arrivée
   html += roadSVG(cur) + decorObjHTML();
+  P.SUBS.forEach((s, si) => { html += gateHTML(si, celeb); });
+  html += arriveHTML();
   P.LEVELS.forEach((L, i) => {
     const p = LAY.pts[i], n = i + 1, st = S.stars[n] || 0;
     const cls = (n === cur ? 'cur' : st ? 'done' : 'locked') + (celeb && celeb.walk && n === celeb.n + 1 ? ' unlock' : '');
@@ -137,7 +148,7 @@ function renderMap(celeb) {
       (celeb && celeb.walk && n === celeb.n + 1 ? '<span class="lockfx" aria-hidden="true">' + LOCK_SVG + '</span>' : '') + '</button>';
     if (n === cur || L.last) html += '<span class="lab' + (n === cur ? ' cur' + (celeb && celeb.walk ? ' late' : '') : '') + '" style="left:' + p.x + '%;top:' + (p.y + 36) + 'px">' + (L.last ? 'Maison · ' + L.sub : L.label) + '</span>';
   });
-  const cp = LAY.pts[Math.min(cur, P.count) - 1];
+  const cp = avatarPt(cur);
   html += '<img id="bbMap" src="' + ASSET('bimbim-marche') + '" alt="" style="left:calc(' + (cp.x > 50 ? cp.x - 24 : cp.x + 9) + '% );top:' + (cp.y - 40) + 'px">';
   html += '<button id="avPin" class="avpin" style="left:' + cp.x + '%;top:' + (cp.y - 96) + 'px" aria-label="Mon profil : niveau ' + Math.min(cur, P.count) + '"><span class="moi" aria-hidden="true">Moi</span>' + avatarHTML() + '</button>';
   path.innerHTML = html;
@@ -339,12 +350,71 @@ const STAR_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + STAR_
 function roadSVG(cur) {
   const pts = (a) => a.map((p) => p.x + ',' + p.y).join(' ');
   const line = (p, stroke, w, extra) => '<polyline fill="none" points="' + p + '" stroke="' + stroke + '" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" style="stroke-width:' + w + 'px"' + (extra || '') + '/>';
-  const all = pts(LAY.pts), done = pts(LAY.pts.slice(0, Math.min(cur, P.count)));
+  const R = [LAY.start].concat(LAY.pts, [LAY.end]);
+  const all = pts(R), done = pts(R.slice(0, Math.min(cur, P.count) + 1));
   return '<svg class="road" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" viewBox="0 0 100 ' + LAY.H + '" preserveAspectRatio="none">' +
     '<g transform="translate(0 5)">' + line(all, 'rgba(60,110,40,.35)', 40) + '</g>' +
     line(all, '#C99A5B', 40) + line(all, '#FFF4DC', 37) + line(all, '#EFD3A0', 28) + line(all, '#F6E1B6', 14, ' opacity=".7"') +
     (cur > 1 ? line(done, '#FFC53D', 6, ' stroke-dasharray="10 9" opacity=".95"') : line(all, '#FFFFFF', 3, ' stroke-dasharray="8 10" opacity=".6"')) +
-    (cur > 1 ? line(pts(LAY.pts.slice(Math.min(cur, P.count) - 1)), '#FFFFFF', 3, ' stroke-dasharray="8 10" opacity=".6"') : '') + '</svg>';
+    (cur > 1 ? line(pts(R.slice(Math.min(cur, P.count))), '#FFFFFF', 3, ' stroke-dasharray="8 10" opacity=".6"') : '') + '</svg>';
+}
+// ---------- itération 19 : portes entre les sous-mondes et arrivée ----------
+// Veille : Candy Crush marque chaque fin d'épisode sur la route et allonge le chemin entre deux mondes ; la fin du contenu
+// est un panneau. Royal Match ouvre la zone suivante par une courte animation sur la carte. Ici : une porte dessinée
+// (piliers aux couleurs du monde, icône du monde en clé de voûte, banderole au nom du sous-monde). Elle est fermée par un
+// cadenas tant que la Grande étape d'avant n'est pas réussie (et, pour la Bourse, tant que les poches ne sont pas pleines).
+// La 1re fois, ses battants s'ouvrent pendant la marche de l'avatar, qui la traverse.
+// Sécurité : dessins fixes ; seuls des nombres calculés, des couleurs vérifiées (#RRGGBB) et des noms du parcours échappés.
+const GATE_ICON = { 'Budget': 'billet', 'Épargne': 'cauri', 'Mon avenir': 'maison', 'Bourse': 'pieces-or' };
+const hex = (c) => /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#252B6B';
+function gateState(k) {
+  if (PR.gateOpen(S, k)) return 'open';
+  if (S.stars[PR.bigStep(k - 1)]) return 'poches';
+  return Math.floor((PR.current(S) - 1) / 10) === k - 1 ? 'next' : 'locked';
+}
+function gateSVG(k, world) {
+  const c = hex(P.WORLD_COLORS[world]), w = 'gw' + Number(k);
+  const door = (x0, side) => '<g class="gdoor ' + side + '"><rect x="' + x0 + '" y="-60" width="38" height="60" rx="3" fill="url(#' + w + ')" stroke="#6B3E1E" stroke-width="2"/>' +
+    '<path d="M' + (x0 + 12.5) + ' -57v54M' + (x0 + 25.5) + ' -57v54" stroke="#8A5530" stroke-width="1.6" opacity=".8"/>' +
+    '<path d="M' + (x0 + 3) + ' -44h32M' + (x0 + 3) + ' -16h32" stroke="#4A2A12" stroke-width="3" opacity=".55"/>' +
+    '<circle cx="' + (side === 'l' ? x0 + 32 : x0 + 6) + '" cy="-30" r="2.4" fill="#FFC53D"/></g>';
+  const pillar = (x) => '<rect x="' + x + '" y="-72" width="16" height="72" rx="2" fill="' + c + '"/><rect x="' + x + '" y="-72" width="5" height="72" fill="#000" opacity=".16"/>' +
+    '<rect x="' + (x - 3) + '" y="-79" width="22" height="9" rx="3" fill="#FFC53D" stroke="#C46F00" stroke-width="1.5"/>';
+  return '<svg class="gsvg" viewBox="-62 -96 124 104" aria-hidden="true"><defs><linearGradient id="' + w + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C98546"/><stop offset="1" stop-color="#8F5426"/></linearGradient></defs>' +
+    '<ellipse cx="0" cy="2" rx="58" ry="7" fill="#000" opacity=".16"/>' +
+    '<rect class="glow" x="-38" y="-60" width="76" height="60" fill="#FFF3C4" opacity=".9"/>' +
+    door(-38, 'l') + door(0, 'r') +
+    '<path d="M-46 -70A46 24 0 0 1 46 -70" fill="none" stroke="' + c + '" stroke-width="11"/><path d="M-46 -70A46 24 0 0 1 46 -70" fill="none" stroke="#FFE39A" stroke-width="2.5" opacity=".85"/>' +
+    pillar(-54) + pillar(38) +
+    '<circle cx="0" cy="-93" r="4" fill="#FFC53D" stroke="#C46F00" stroke-width="1.2"/>' +
+    '<g class="gflag"><path d="M47 -79v-15" stroke="#7A4F2E" stroke-width="2" stroke-linecap="round"/><path d="M48 -94h11l-3 4 3 4H48z" fill="#FFC53D" stroke="#C46F00" stroke-width="1"/></g>' +
+    '<g class="glock"><path d="M-6 -34v-5a6 6 0 0 1 12 0v5" fill="none" stroke="#A0521E" stroke-width="2.6" stroke-linecap="round"/><rect x="-9.5" y="-35" width="19" height="15" rx="3.5" fill="#FFC53D" stroke="#A0521E" stroke-width="1.8"/><circle cx="0" cy="-27.5" r="2" fill="#A0521E"/></g></svg>';
+}
+function gateHTML(k, celeb) {
+  const g = LAY.gates[k], s = P.SUBS[k], st = gateState(k), c = hex(P.WORLD_COLORS[s[0]]);
+  const opening = st === 'open' && !!celeb && !!celeb.walk && celeb.gate === k;
+  const kick = k === 0 ? 'Départ · Monde ' + s[0] : g.world ? 'Nouveau monde · ' + s[0] : '';
+  const small = st === 'open' ? masteryText(PR.maitriseOf(S, k))
+    : st === 'poches' ? 'Remplis tes 2 poches pour ouvrir'
+    : st === 'next' ? 'Grande étape ' + PR.bigStep(k - 1) + ' pour ouvrir' : 'Porte fermée';
+  const ribX = 'clamp(124px,' + g.x.toFixed(2) + '%,calc(100% - 124px))';
+  return '<div class="gate ' + st + (opening ? ' opening' : '') + (g.world ? ' wgate' : '') + '" data-gate="' + Number(k) + '" style="top:' + g.y.toFixed(1) + 'px;--gc:' + c + '">' +
+    '<span class="gburst" style="left:' + g.x.toFixed(2) + '%;top:16px"></span>' +
+    '<span style="position:absolute;left:' + g.x.toFixed(2) + '%;top:50px">' + gateSVG(k, s[0]) + '</span>' +
+    '<div class="grib" style="left:' + ribX + ';top:-' + (g.world ? 84 : 80) + 'px">' + (kick ? '<span class="gk">' + esc(kick) + '</span>' : '') +
+    '<span class="gr"><b><img src="' + esc(ASSET(GATE_ICON[s[0]] || 'cauri')) + '" alt="">' + esc(s[1]) + '</b><small>' + esc(small) + '</small></span>' +
+    '<span class="sr">' + (st === 'open' ? 'Porte ouverte.' : 'Porte fermée.') + '</span></div></div>';
+}
+// l'avatar ne traverse pas une porte fermée : il attend à côté (cas de la Bourse quand les poches ne sont pas pleines)
+function avatarPt(cur) {
+  const n = Math.min(cur, P.count), k = (n - 1) / 10;
+  if (k > 0 && k % 1 === 0 && !PR.gateOpen(S, k) && S.stars[n - 1]) { const g = LAY.gates[k]; return { x: g.x > 50 ? g.x - 31 : g.x + 31, y: g.y + 104 }; }
+  return LAY.pts[n - 1];
+}
+function arriveHTML() {
+  const e = LAY.end, all = !!S.stars[P.count];
+  return '<div class="arrive' + (all ? ' won' : '') + '" style="left:' + e.x + '%;top:' + e.y + 'px"><img src="' + esc(ASSET('trophee')) + '" alt="">' +
+    '<div class="grib"><span class="gr"><b>Arrivée</b><small>' + (all ? 'Parcours terminé, bravo !' : P.count + ' niveaux, 4 mondes') + '</small></span></div></div>';
 }
 let hudRaf = 0;
 function mapHud() {
@@ -380,14 +450,17 @@ $('goCur').onclick = () => {
 // ---------- itération 13 : la carte avance après une victoire ----------
 // Sécurité : aucune donnée extérieure ; seuls des nombres (niveau, étoiles) et des positions calculées.
 const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#A0521E" stroke-width="2.4" stroke-linecap="round"/><rect x="4.5" y="10.5" width="15" height="11" rx="3" fill="#E8902A" stroke="#A0521E" stroke-width="1.6"/><circle cx="12" cy="16" r="1.8" fill="#A0521E"/></svg>';
-const WALK = { stars: 120, starStep: 200, walk: 900, hold: 450 };
+const WALK = { stars: 120, starStep: 200, walk: 900, hold: 450, gate: 950, gateWalk: 1400 };
 let celebNext = null, walkAnims = [], walkT = [], walkDone = null;
+function gateSay(c) { return c && c.gate !== null && c.gate !== undefined && P.SUBS[c.gate] ? 'Porte « ' + P.SUBS[c.gate][1] + ' » ouverte. ' : ''; }
 function bbLeft(p) { return 'calc(' + (p.x > 50 ? p.x - 24 : p.x + 9) + '% )'; }
 function celebTiming(c) {
   const starsEnd = c.drop ? WALK.stars + (c.stars - 1) * WALK.starStep + 450 : 0;
-  const walkAt = c.walk ? Math.max(starsEnd, 250) : 0;
-  const unlockAt = c.walk ? walkAt + WALK.walk : 0;
-  return { walkAt, unlockAt, end: Math.max(starsEnd, unlockAt) + (c.walk ? WALK.hold : 120) };
+  const gated = !!c.walk && c.gate !== null && c.gate !== undefined; // itération 19 : porte à ouvrir
+  const gateAt = gated ? Math.max(starsEnd, 250) : -1;
+  const walkAt = c.walk ? (gated ? gateAt + WALK.gate : Math.max(starsEnd, 250)) : 0;
+  const unlockAt = c.walk ? walkAt + (gated ? WALK.gateWalk : WALK.walk) : 0;
+  return { gateAt, walkAt, unlockAt, end: Math.max(starsEnd, unlockAt) + (c.walk ? WALK.hold : 120) };
 }
 function finishWalk() {
   walkAnims.forEach((a) => { try { a.finish(); } catch (e) {} }); walkAnims = [];
@@ -401,13 +474,19 @@ function finishWalk() {
 function showMapAfterWin(c, then) {
   if (c && c.sub !== null && c.sub !== undefined) { const t0 = then, k = c.sub; then = () => openSubDone(k, t0); }
   show('mapScreen');
-  if (!c || RM()) { renderMap(); if (c && c.walk) $('mapSay').textContent = 'Niveau ' + (c.n + 1) + ' débloqué.'; then && then(); return; }
+  if (!c || RM()) { renderMap(); if (c && c.walk) $('mapSay').textContent = gateSay(c) + 'Niveau ' + (c.n + 1) + ' débloqué.'; then && then(); return; }
   renderMap(c);
   const t = celebTiming(c), path = $('path');
   path.style.setProperty('--t', t.unlockAt / 1000 + 's');
+  if (t.gateAt >= 0) {
+    path.style.setProperty('--g', t.gateAt / 1000 + 's');
+    walkT.push(setTimeout(() => { [196, 247, 294].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'sawtooth', 0.025), i * 110));
+      setTimeout(() => { tone(659, 0.16, 'triangle'); setTimeout(() => tone(988, 0.3, 'triangle'), 120); }, 420); buzz([20, 40, 30]);
+      $('mapSay').textContent = gateSay(c); }, t.gateAt));
+  }
   if (c.drop) for (let k = 0; k < c.stars; k++) walkT.push(setTimeout(() => tone(880 + k * 170, 0.1, 'triangle', 0.05), WALK.stars + k * WALK.starStep + 200));
   if (c.walk) {
-    const a = LAY.pts[c.n - 1], b = LAY.pts[c.n], o0 = t.walkAt / t.end, o1 = t.unlockAt / t.end;
+    const a = LAY.pts[c.n - 1], b = avatarPt(c.n + 1), o0 = t.walkAt / t.end, o1 = t.unlockAt / t.end;
     const pin = $('avPin'), bb = $('bbMap');
     const opt = { duration: t.end, easing: 'linear' };
     const kf = (fromL, fromT, toL, toT) => [
@@ -966,7 +1045,8 @@ async function endLevel(won) {
     const gained = PR.win(S, n, { stars: f.stars, score: G.score, specials: G.specialsMade }, now(), { guided });
     // itération 13 : étoiles nouvelles → elles tombent sur le niveau ; premier succès dans l'ordre → l'avatar avance
     celebNext = { n: n, stars: S.stars[n] || 0, drop: (S.stars[n] || 0) > starsBefore, walk: gained.firstTime && n < P.count && PR.current(S) === n + 1,
-                  sub: L.last && gained.firstTime ? Math.floor((n - 1) / 10) : null }; // itération 18 : écran « Sous-monde terminé »
+                  sub: L.last && gained.firstTime ? Math.floor((n - 1) / 10) : null, // itération 18 : écran « Sous-monde terminé »
+                  gate: L.last && gained.firstTime && n < P.count && PR.gateOpen(S, n / 10) ? n / 10 : null }; // itération 19 : porte qui s'ouvre
     if (!celebNext.drop && !celebNext.walk && celebNext.sub === null) celebNext = null;
     PR.missionTrack(S, now(), { win: true, stars: f.stars, used: G.used });
     save(); starSounds(G, f.stars);
@@ -1118,6 +1198,57 @@ function refreshProfilHead() { $('pfAv').outerHTML = avatarHTML().replace('<span
 $('pfIni').addEventListener('input', () => { profil.ini = cleanIni($('pfIni').value); profil.set = true; saveProfil(); refreshProfilHead(); });
 function closeProfil() { $('profil').classList.remove('on'); renderMap(); if (profilBack && profilBack.focus) try { profilBack.focus(); } catch (e) {} }
 $('pfClose').onclick = closeProfil;
+// ---------- itération 20 : mode plein écran ----------
+// Bonnes pratiques des jeux web sur téléphone : le plein écran ne s'ouvre que sur un geste du joueur (bouton « Jouer »
+// ou bouton dédié), se quitte par le même bouton, par Échap ou par le geste du système ; l'écran reste en portrait sur
+// téléphone ; le bouton disparaît là où le navigateur ne le permet pas (iPhone, cadre sans autorisation « fullscreen »).
+// Sécurité : aucune donnée extérieure ; seul un booléen est mémorisé ; l'appli parente reçoit { on } par emit().
+const FS_IN = '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+const FS_OUT = '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+const FS = {
+  el() { return document.fullscreenElement || document.webkitFullscreenElement || null; },
+  can() { return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); },
+  async enter() {
+    const d = document.documentElement;
+    try {
+      if (d.requestFullscreen) await d.requestFullscreen({ navigationUI: 'hide' });
+      else if (d.webkitRequestFullscreen) d.webkitRequestFullscreen();
+      else throw new Error('non');
+    } catch (e) { fsToast('Le plein écran n’est pas disponible ici.'); return false; }
+    try { if (matchMedia('(pointer: coarse)').matches && screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait'); } catch (e) {}
+    return true;
+  },
+  async exit() {
+    try { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); } catch (e) {}
+  }
+};
+let fsToastT = 0;
+function fsToast(t) {
+  let el = $('fsToast');
+  if (!el) { el = document.createElement('div'); el.id = 'fsToast'; el.className = 'toast'; el.setAttribute('role', 'status'); $('app').append(el); }
+  el.textContent = t; el.hidden = false; clearTimeout(fsToastT); fsToastT = setTimeout(() => { el.hidden = true; }, 2600);
+}
+function paintFs() {
+  const on = !!FS.el(), can = FS.can();
+  document.documentElement.classList.toggle('fsOn', on);
+  ['hFs', 'gFs'].forEach((id) => {
+    const b = $(id); if (!b) return;
+    b.hidden = !can;
+    b.querySelector('svg').innerHTML = on ? FS_OUT : FS_IN;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.setAttribute('aria-label', on ? 'Quitter le plein écran' : 'Plein écran');
+    b.title = on ? 'Quitter le plein écran' : 'Plein écran';
+  });
+}
+function toggleFs() { tone(660, 0.05, 'triangle', 0.04); if (FS.el()) FS.exit(); else FS.enter(); }
+$('hFs').onclick = toggleFs; $('gFs').onclick = toggleFs;
+let fsWas = false;
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => {
+  const on = !!FS.el(); paintFs();
+  if (on !== fsWas) { fsWas = on; emit('fullscreen', { on }); }
+  if (G && !busy) requestAnimationFrame(() => { buildBoard(); renderHud(); }); // plateau recalculé à la nouvelle taille
+}));
+paintFs();
 // ---------- écran d'accueil ----------
 function renderSplash() {
   $('splHero').src = ASSET('bimbim-joie');
@@ -1130,9 +1261,17 @@ function renderSplash() {
     $('splBody').innerHTML = '<div class="who">' + avatarHTML() + '<span>Niveau ' + cur + ' · ' + esc(P.level(cur).world) + '</span></div><p></p><button class="btn amb" id="splGo">Jouer</button>';
   }
   $('splGo').onclick = closeSplash;
+  // itération 20 : préférence plein écran (seulement si le navigateur le permet ici)
+  const fp = document.createElement('button'); fp.type = 'button'; fp.className = 'fsPref'; fp.id = 'splFs';
+  const sw = document.createElement('span'); sw.className = 'sw'; sw.setAttribute('aria-hidden', 'true');
+  fp.append(sw, 'Jouer en plein écran'); fp.hidden = !FS.can();
+  fp.setAttribute('aria-pressed', settings.fs ? 'true' : 'false');
+  fp.onclick = () => { settings.fs = !settings.fs; fp.setAttribute('aria-pressed', settings.fs ? 'true' : 'false'); save(); };
+  $('splBody').append(fp);
   setTimeout(() => { try { $('splGo').focus(); } catch (e) {} }, 50);
 }
 function closeSplash() {
+  if (settings.fs && FS.can() && !FS.el()) FS.enter(); // dans le geste « Jouer » : exigé par les navigateurs
   if (!profil.set) { profil.set = true; saveProfil(); }
   sfx.win();
   const sp = $('splash'); sp.classList.add('out');
@@ -1252,11 +1391,10 @@ $('subDone').addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preve
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('subDone').hidden) { closeSubDone(); return; } if (e.key === 'Escape') { $('lvl').classList.remove('on'); $('carnet').classList.remove('on'); $('mission').classList.remove('on'); if ($('daily').classList.contains('on')) closeDaily(); if ($('profil').classList.contains('on')) closeProfil(); } });
 addEventListener('resize', () => { if (G && !busy) { buildBoard(); renderHud(); } });
 
-
-// ---------- itération 19 : plus de place pour jouer sur téléphone ----------
-// Carte : un bouton « ••• » ouvre les compteurs secondaires et les poches ; une pastille signale ce qui attend.
-// Plateau : le son et la vibration passent derrière « ⚙ » ; la vibration n'est proposée que si le téléphone la permet
-// (iPhone : Safari ne donne pas accès au vibreur aux sites web).
+// ---------- itération 21 : plus de place pour jouer sur téléphone ----------
+// Carte : « ••• » ouvre les compteurs secondaires et les poches ; une pastille signale ce qui attend.
+// Plateau : son et vibration derrière « ⚙ » ; la vibration n'est proposée que si le téléphone la permet
+// (iPhone : Safari ne donne pas le vibreur aux sites web).
 function compacter() {
   const hud = document.querySelector('#mapScreen .hud');
   const more = document.createElement('button');
@@ -1284,7 +1422,6 @@ function compacter() {
   new MutationObserver(pastille).observe(panel, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   pastille();
 
-  // plateau : ⚙ ouvre son et vibration
   const tools = document.querySelector('#game .tools');
   const pop = document.createElement('div');
   pop.className = 'tpop'; pop.hidden = true; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Réglages');
@@ -1301,6 +1438,6 @@ function compacter() {
 paintToggles();
 renderMap();
 renderSplash();
-// itération 19 : la mise en page compacte ne doit jamais empêcher le jeu de démarrer
+// la mise en page compacte ne doit jamais empêcher le jeu de démarrer
 try { compacter(); } catch (e) { setTimeout(() => { throw e; }); }
 }

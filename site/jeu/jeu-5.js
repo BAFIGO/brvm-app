@@ -230,6 +230,17 @@
 
   // ---------- itération 7 : étoiles de maîtrise ----------
   /** Étoiles gagnées dans le sous-monde k (0…10) : 30 au plus. */
+  // itération 19 : porte k (1 à 10) = entrée du sous-monde k ; ouverte quand la Grande étape du sous-monde k-1 est réussie.
+  // Dans la Bourse (niveau 81 et plus), il faut aussi les deux poches pleines, sauf si le sous-monde est déjà commencé :
+  // exactement la règle de canPlay. Porte 0 = départ.
+  function gateOpen(s, k) {
+    if (typeof k !== 'number' || k % 1 !== 0 || k < 0 || k >= SUBS_N) return false;
+    if (k === 0) return true;
+    if (!(s.stars[bigStep(k - 1)] > 0)) return false;
+    if (10 * k + 1 >= BOURSE_FIRST_LEVEL && !(s.stars[10 * k + 1] > 0) && !pochesFull(s)) return false;
+    return true;
+  }
+
   function subStars(s, k) { var t = 0; for (var n = 10 * k + 1; n <= 10 * k + 10; n++) t += Math.min(3, s.stars[n] || 0); return t; }
   /** État de maîtrise du sous-monde k : étoiles, paliers déjà donnés, prochain palier (ou null), médaille. */
   function maitriseOf(s, k) {
@@ -338,6 +349,6 @@
            MISSION: MISSION, missionTurn: missionTurn, mission: mission, missionTrack: missionTrack, claimMission: claimMission,
            MAITRISE: MAITRISE, subStars: subStars, maitriseOf: maitriseOf, maitrise: maitrise, maitriseAward: maitriseAward,
            BOOST_PRICE: BOOST_PRICE, boostOffer: boostOffer, buyBoosts: buyBoosts,
-           DAILY_GRACE: DAILY_GRACE, daily: daily, claimDaily: claimDaily, subSummary: subSummary };
+           DAILY_GRACE: DAILY_GRACE, daily: daily, claimDaily: claimDaily, subSummary: subSummary, gateOpen: gateOpen };
 });
 

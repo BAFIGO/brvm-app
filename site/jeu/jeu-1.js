@@ -1,5 +1,5 @@
 
-// 0.19.1 : sur le site de test seulement, une erreur du jeu s'affiche en bas de l'écran (pour la signaler).
+// Site de test seulement : une erreur du jeu s'affiche en bas de l'écran (pour la signaler).
 (function () {
   if (!/(^|\.)stagingbafifinance\.com$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)) return;
   addEventListener('error', function (e) {
