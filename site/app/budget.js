@@ -951,7 +951,7 @@
   function ouvrirFlux(mode) {                                         // mode : "creer" (3 écrans) ou "proposition"
     const p = S.profil || {}, pv = prevu(p);
     FX = { etape: mode === "proposition" ? "prop" : 1, jour: p.rythme === "jour", rev: revenusDepart(), garde: GARDE.includes(p.profil) ? p.profil : "equilibre",
-           dep: { ...pv.depenses }, sel: null, mode };
+           dep: { ...pv.depenses }, sel: null, mode, modif: mode === "creer" && somme(pv.depenses) > 0 };   // modif : un budget prévu existe déjà
     const r = reelDuMois(moisCle(-1));
     FX.avant = r.dep; FX.prevuAvant = pv.depenses;                   // ce qui a été dépensé le mois écoulé, en repère
     if ((mode === "proposition" || !somme(FX.dep)) && somme(r.dep)) FX.dep = Object.fromEntries(Object.entries(r.dep).map(([k, x]) => [k, arrondir(x)]));
@@ -984,7 +984,7 @@
   }
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const enteteF = (n) => `<div class="fx-haut"><button type="button" class="fx-rond" data-fx="${n > 1 ? "retour" : "fermer"}" aria-label="${n > 1 ? "Retour" : "Fermer"}">${ic(n > 1 ? '<path d="M19 12H5M11 6l-6 6 6 6"/>' : '<path d="M6 6l12 12M18 6L6 18"/>')}</button>
-      <p class="fx-titre">Créer mon budget</p><span class="fx-rond vide"></span></div>
+      <p class="fx-titre">${FX?.modif ? "Modifier mon budget" : "Créer mon budget"}</p><span class="fx-rond vide"></span></div>
     <div class="fx-prog" role="progressbar" aria-label="Progression" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${n}">${[1, 2, 3].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}<span class="small muted">${n} sur 3</span></div>`;
   function peindreF() {
     const c = $(".fx-c", dlgF), e = FX.etape;
@@ -1055,7 +1055,7 @@
       b.disabled = true;
       await sauver({ charges: { depenses: dep, revenus: rev, mois: moisCle(0) }, profil: FX.garde, rythme: ry, ...(tot ? { revenu: ry === "jour" ? Math.round(tot / 26) : tot } : {}) });
       dlgF.close();
-      app().toast("Votre budget est enregistré.", { detail: `Vous gardez ${F(gardeMois())} par mois, et vous verrez le dépensé face au prévu.` });
+      app().toast(FX.modif ? "Budget prévu enregistré." : "Votre budget est enregistré.", { detail: `Vous gardez ${F(gardeMois())} par mois, et vous verrez le dépensé face au prévu.` });
     }
   }
   // passage à l'étape 3 : la sécurité est pleine et le coffre a atteint 100 000 F (le seuil pour aller vers une SGI) ;
