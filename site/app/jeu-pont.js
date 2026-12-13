@@ -45,7 +45,7 @@
       if (cadre) { envoyerProfil(); requestAnimationFrame(ajuster); return; }
       const f = document.createElement("iframe");
       f.className = "jeu-cadre";
-      f.src = "../jeu/?v=0.19.0";
+      f.src = "../jeu/?v=0.19.1";
       f.title = "Jeu Bim Bim Crash";
       f.setAttribute("allow", "autoplay; fullscreen");
       f.addEventListener("load", () => { pret = true; envoyerProfil(); });
