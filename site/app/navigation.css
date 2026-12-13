@@ -207,3 +207,7 @@ body.en-onboarding .barre-bas { display: none; }
 /* Boutons haut / bas : à DROITE, au-dessus de la barre du bas (ils étaient cachés dessous, à gauche) */
 body.avec-barre .defile, body.nav-tiroir.avec-barre .defile { left: auto !important; right: max(12px, env(safe-area-inset-right)) !important;
   bottom: calc(84px + 12px + env(safe-area-inset-bottom)) !important; }
+
+/* Écran « Bim Bim Crash » : le jeu occupe toute la place sous l'en-tête */
+.vue-jeu { padding: 0 !important; max-width: none !important; }
+.jeu-cadre { display: block; width: 100%; height: 70dvh; border: 0; border-radius: 18px; background: #151A4A; }

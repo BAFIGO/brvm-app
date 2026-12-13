@@ -30,11 +30,15 @@
     { id: "marche", esp: 3, simple: true, nom: "Marché", href: "#marche", ic: ic('<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>') },
     { id: "pf:placements", esp: 3, simple: true, nom: "Mes placements", ic: ic('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>') },
     { id: "performance", esp: 3, simple: true, nom: "Performance", href: "#performance", ic: ic('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>') },
-  ];
+  ].concat(window.BRVM_CONFIG?.jeu ? [
+    // le jeu éducatif, dans son propre espace (ouvert sur le site de test seulement, voir config.js)
+    { id: "jeu", esp: 4, simple: true, nom: "Bim Bim Crash", href: "#jeu",
+      ic: ic('<rect x="3" y="7" width="18" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r="1"/><circle cx="17.5" cy="13.8" r="1"/>') },
+  ] : []);
   const NOMS_PF = { placements: "Mes placements", epargne: "Mon coffre", cercles: "Mes cercles", simulateur: "Simuler un placement" };
   // trois espaces, dans l'ordre du parcours : budget → épargne et cercles → bourse
-  const ESPACES = { 1: "1 · Mon argent au quotidien", 2: "2 · Je garde", 3: "3 · Je fais grandir" };
-  const TITRES = { objectifs: "Mes objectifs", avenir: "Mon avenir", aujourdhui: "Aujourd'hui", budget: "Mon budget", portefeuille: "Portefeuille", performance: "Performance", marche: "Marché", profil: "Profil et réglages" };
+  const ESPACES = { 1: "1 · Mon argent au quotidien", 2: "2 · Je garde", 3: "3 · Je fais grandir", 4: "Apprendre en jouant" };
+  const TITRES = { objectifs: "Mes objectifs", avenir: "Mon avenir", aujourdhui: "Aujourd'hui", budget: "Mon budget", portefeuille: "Portefeuille", performance: "Performance", marche: "Marché", profil: "Profil et réglages", jeu: "Bim Bim Crash" };
 
   // ---------------------------------------------------------------- éléments (créés une seule fois)
   const bar = $(".topbar");

@@ -1,0 +1,6 @@
+# Bim Bim Crash – le jeu peut s'afficher dans l'application Bafi Finance (même adresse), jamais sur un autre site.
+# Remplace, pour ce dossier seulement, les deux règles « pas de cadre » du fichier site/.htaccess.
+<IfModule mod_headers.c>
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+</IfModule>

@@ -38,7 +38,7 @@
   const SOURCES = { especes: "Espèces", banque: "Banque", mobile: "Mobile money" };
   const TYPES_OP = { ACHAT: "Achat", VENTE: "Vente", DIVIDENDE: "Dividende", DEPOT: "Argent versé à ma SGI", RETRAIT: "Argent retiré de ma SGI",
                      FRAIS: "Frais", SOLDE: "Solde relevé" };
-  const TABS = ["aujourdhui", "budget", "objectifs", "avenir", "portefeuille", "performance", "marche", "profil"];
+  const TABS = ["aujourdhui", "budget", "objectifs", "avenir", "portefeuille", "performance", "marche", "profil"].concat(CFG.jeu ? ["jeu"] : []);
   const ICONE_EPINGLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg>`;
   const PROFILS = {
     prudent: { t: "Prudent", d: "Surtout des obligations et des fonds monétaires, peu d'actions. Variations faibles." },
@@ -3256,7 +3256,8 @@
   // « Mes objectifs » est désormais dans « Mon coffre » : l'ancienne adresse y mène
   const vObjectifs = () => { const v = $("#v-objectifs"); if (window.BafiBudget) window.BafiBudget.renderObjectifs(v); };
   const vAvenir = () => { const v = $("#v-avenir"); if (window.BafiBudget) window.BafiBudget.renderAvenir(v); };
-  const VIEWS = { aujourdhui: vAujourdhui, budget: vBudget, objectifs: vObjectifs, avenir: vAvenir, portefeuille: vPortefeuille, performance: vPerformance, marche: vMarche, profil: vProfil };
+  const VIEWS = { aujourdhui: vAujourdhui, budget: vBudget, objectifs: vObjectifs, avenir: vAvenir, portefeuille: vPortefeuille, performance: vPerformance, marche: vMarche, profil: vProfil,
+    jeu: () => window.BafiJeu?.afficher($("#v-jeu")) };
 
   // ---------------------------------------------------------------- saisie d'une opération chez la SGI
   // Étapes : que s'est-il passé ? → catégorie → titre (liste « code – nom ») → quantité, prix, total en direct.
@@ -4033,7 +4034,7 @@
                         demanderAbonnement: (d) => api.demanderAbonnement(d), payer: (o) => api.payer(o), verifierPaiement: (t) => api.verifierPaiement(t),
                         profil: () => S.profil, email: () => S.user?.email || "",
                         budget: { profil: () => api.budgetProfil(), sauverProfil: (x) => api.budgetSauverProfil(x), mouvements: (d) => api.budgetMouvements(d),
-                                  ajouter: (m) => api.budgetAjouter(m), supprimer: (id) => api.budgetSupprimer(id), lireDepenses: (t, d) => api.lireDepenses(t, d),
+                                  ajouter: async (m) => { const x = await api.budgetAjouter(m); window.dispatchEvent(new Event("bafi:ecriture")); return x; }, supprimer: (id) => api.budgetSupprimer(id), lireDepenses: (t, d) => api.lireDepenses(t, d),
                                   projets: () => api.budgetProjets(), ajouterProjet: (x) => api.budgetAjouterProjet(x), supprimerProjet: (id) => api.budgetSupprimerProjet(id),
                                   majProjet: (id, x) => api.budgetMajProjet(id, x) },
                         encouragerCercle: (id) => api.encouragerCercle(id), telephoneBudget: () => S.profil?.telephone || "",

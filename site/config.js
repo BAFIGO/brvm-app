@@ -28,6 +28,9 @@ window.BRVM_CONFIG = {
   //   numeroWhatsApp : numéro WhatsApp Business de Bafi Finance, chiffres seulement (ex. "221771234567") : bouton « Ouvrir WhatsApp ».
   //   longueurCode   : nombre de chiffres du code (6 par défaut, comme dans Supabase).
   connexion: { whatsapp: BAFI_EST_TEST, ajoutNumero: true, numeroWhatsApp: "", longueurCode: 6 },
+  // Jeu Bim Bim Crash dans l'application (rubrique « Bim Bim Crash » du menu, écran #jeu) :
+  //   BAFI_EST_TEST = site de test seulement ; true pour l'ouvrir aussi en production.
+  jeu: BAFI_EST_TEST,
   vapidPublique: "BMicomj2VSAFjpnSgPx3QX-Oj4H_fIv_7QCDXg06sCtQDrQ-C6hqgJsOcGxsvpzZ8Z-ALlNJLa0Uu4mgWNa5_kU",   // clé publique des notifications (rappels du soir)
   // Paiement des abonnements, en attendant l'agrégateur : numéros marchands affichés à l'utilisateur.
   // Laissez vide un moyen non utilisé : il n'est pas proposé.
