@@ -625,17 +625,43 @@
       <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
     w.document.close();
   }
-  function dernieres(n, c) {
-    const l = S.mv.filter((m) => m.type !== "rien" && (!c || (m.date >= c.d0 && m.date <= c.d1))).slice(0, n);
-    if (!l.length) return "";
-    return `<section class="card"><h2 class="bu-h2">Dernières opérations</h2><ul class="bu-ops">${l.map((m) => `<li class="bu-op">
+  // recherche des opérations (CT-BAF-033) : sur toutes les opérations chargées, par catégorie, note, montant, date ou type ;
+  // filtrage local des seules données de l'utilisateur (déjà limitées par la RLS), rien n'est envoyé au serveur
+  const sansAccent = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function chercherOps(q) {
+    const mots = sansAccent(q).replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    if (!mots.length) return null;
+    return S.mv.filter((m) => {
+      if (m.type === "rien") return false;
+      const d = new Date(m.date + "T00:00:00"), mt = Math.round(+m.montant || 0);
+      const texte = sansAccent([libCat(m), m.note, m.type === "revenu" ? "rentree revenu gagne" : "depense", mt, nf.format(mt), F(mt),
+        d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }), d.toLocaleDateString("fr-FR")].join(" ")).replace(/\s/g, " ");
+      return mots.every((w) => texte.includes(w) || texte.replace(/ /g, "").includes(w));
+    }).slice(0, 50);
+  }
+  function lignesOps(l) {
+    return l.map((m) => `<li class="bu-op">
       <button type="button" class="bu-op-b" data-bu="op-ouvrir" aria-expanded="false">
         <span class="bu-tuile ${m.type === "revenu" ? "" : "clair"} petit">${ic(P[m.categorie] || P.autres, m.type === "revenu" ? "#fff" : "currentColor")}</span>
         <span class="bu-op-l">${esc(libCat(m))}<small>${new Date(m.date + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</small></span>
         <b class="num${m.type === "revenu" ? " good" : ""}">${m.type === "revenu" ? "+" : "−"}${F(m.montant)}</b></button>
       <div class="bu-op-act" hidden><span class="small">Supprimer cette opération ?</span>
         <button type="button" class="btn small" data-bu="op-fermer">Annuler</button>
-        <button type="button" class="btn small danger" data-bu="suppr" data-v="${esc(m.id)}" aria-label="Supprimer ${esc(libCat(m))} ${F(m.montant)}">Supprimer</button></div></li>`).join("")}</ul>
+        <button type="button" class="btn small danger" data-bu="suppr" data-v="${esc(m.id)}" aria-label="Supprimer ${esc(libCat(m))} ${F(m.montant)}">Supprimer</button></div></li>`).join("");
+  }
+  function resultatsOps(l, q) {
+    const r = chercherOps(q);
+    if (!r) return l.length ? `<ul class="bu-ops">${lignesOps(l)}</ul>` : `<p class="small muted">Aucune opération ce mois-ci.</p>`;
+    if (!r.length) return `<p class="small" role="status">Aucune opération trouvée</p>`;
+    return `<p class="small muted" role="status">${r.length} opération${r.length > 1 ? "s" : ""} trouvée${r.length > 1 ? "s" : ""}${r.length === 50 ? " (les 50 plus récentes)" : ""}</p><ul class="bu-ops">${lignesOps(r)}</ul>`;
+  }
+  function dernieres(n, c) {
+    const l = S.mv.filter((m) => m.type !== "rien" && (!c || (m.date >= c.d0 && m.date <= c.d1))).slice(0, n);
+    const q = S.rechOps || "";
+    if (!l.length && !q && !S.mv.some((m) => m.type !== "rien")) return "";
+    return `<section class="card"><h2 class="bu-h2">Dernières opérations</h2>
+      <input id="bu-rech" type="search" placeholder="Rechercher une opération" value="${esc(q)}" aria-label="Rechercher une opération" aria-controls="bu-rech-res" autocomplete="off" maxlength="60">
+      <div id="bu-rech-res" aria-live="polite">${resultatsOps(l, q)}</div>
       <p class="small muted">Touchez une ligne pour la supprimer.</p></section>`;
   }
   function vueBudget(c, simple) {
@@ -1256,6 +1282,14 @@
         S.mv = S.mv.filter((m) => !ids.includes(m.id)); rendre(); app().toast("Import annulé."); } }] : [] });
   }
 
+  // saisie dans « Rechercher une opération » : seule la liste est redessinée, le champ garde le focus
+  document.addEventListener("input", (ev) => {
+    if (ev.target?.id !== "bu-rech") return;
+    S.rechOps = String(ev.target.value || "").slice(0, 60);
+    const res = document.getElementById("bu-rech-res"); if (!res) return;
+    const c = calculs();
+    res.innerHTML = resultatsOps(S.mv.filter((m) => m.type !== "rien" && m.date >= c.d0 && m.date <= c.d1).slice(0, 8), S.rechOps);
+  });
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-bu]");
     if (!b || !b.closest("#v-budget, #v-aujourdhui, #v-objectifs, #v-avenir, #v-portefeuille")) return;
