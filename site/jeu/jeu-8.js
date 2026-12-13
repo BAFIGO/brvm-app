@@ -1288,8 +1288,9 @@ function compacter() {
   const tools = document.querySelector('#game .tools');
   const pop = document.createElement('div');
   pop.className = 'tpop'; pop.hidden = true; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Réglages');
-  pop.append($('gSound'), $('gVib'));
-  if (!('vibrate' in navigator)) $('gVib').hidden = true;
+  const bSon = $('gSound'), bVib = $('gVib');   // références prises avant de les déplacer (hors de la page, $() ne les trouve plus)
+  if (bVib && !('vibrate' in navigator)) bVib.hidden = true;
+  pop.append(...[bSon, bVib].filter(Boolean));
   const gear = document.createElement('button');
   gear.id = 'gGear'; gear.type = 'button'; gear.textContent = '⚙'; gear.setAttribute('aria-label', 'Réglages : son et vibration');
   gear.setAttribute('aria-expanded', 'false');
