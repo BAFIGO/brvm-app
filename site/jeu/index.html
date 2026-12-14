@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.21.0">
+<meta name="bim-crash-version" content="0.39.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -91,6 +91,55 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .cell{position:absolute;border-radius:10px}
 .cell.c0{background:rgba(255,255,255,.17)}.cell.c1{background:rgba(255,255,255,.09)}
 .cell.sand{background:var(--img-sable) center/100% 100%;box-shadow:inset 0 -3px 0 #C29A57}
+/* itération 29 : silhouette du plateau sur la fiche du niveau */
+.lvBoard{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:8px 12px;background:#F1F3FF;border-radius:16px;box-shadow:inset 0 -3px 0 #DADCF0}
+.lvBoard svg{width:56px;height:auto;max-height:64px;flex:none;display:block}
+.lvBoard rect.p0{fill:#8C93D9}.lvBoard rect.p1{fill:#6F77CC}.lvBoard rect.ps{fill:#E8C27A}.lvBoard rect.pl{fill:#F69E23;stroke:#8A4B00;stroke-width:1}
+.lvBoard p{margin:0;display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted);line-height:1.2}
+#newRule svg.shp{width:34px;height:auto;max-height:42px;flex:none;display:block}
+#newRule svg.shp rect{fill:#C9CDF6}#newRule svg.shp rect.p1{fill:#A9AFEE}
+.lvBoard .nw{align-self:flex-start;margin-top:2px;padding:1px 8px;border-radius:999px;background:#F69E23;color:#2A1600;font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+.lvBoard p b{font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-size:17px;color:var(--ind)}
+/* itération 28 : cadenas « dépense imprévue » posé sur la pièce (dessin SVG du jeu, sans texte) */
+.lk{position:absolute;left:0;top:0;pointer-events:none;z-index:3;background:center/100% 100% no-repeat;transition:transform .32s,opacity .32s}
+.lk.open{opacity:0;transform-origin:center}
+/* itération 31 : cadenas double ; un tour retiré = petite secousse (rien si animations réduites) */
+.cell.lockc2{box-shadow:inset 0 0 0 3px rgba(232,98,42,.7)}
+@media (prefers-reduced-motion:no-preference){.lk.crack{animation:lkCrack .42s ease-out}}
+@keyframes lkCrack{0%{filter:brightness(1.6)}30%{margin-left:-3px}55%{margin-left:3px}80%{margin-left:-1px}100%{margin-left:0;filter:none}}
+.lvBoard rect.pl2{fill:#E8622A;stroke:#7A2A00;stroke-width:1.4}
+#newRule .lk2I{position:relative;width:40px;height:34px;flex:none}#newRule .lk2I img{position:absolute;top:0;width:30px;height:30px}#newRule .lk2I img+img{left:12px;top:4px}
+.cell.lockc{box-shadow:inset 0 0 0 2px rgba(255,201,60,.55)}
+#newRule .lkI{width:34px;height:34px;flex:none}
+/* itération 33 : factures à payer */
+.bx{position:absolute;left:0;top:0;pointer-events:none;z-index:3;background:center/88% 88% no-repeat;transition:transform .3s ease-in,opacity .3s ease-in}
+.bx.paid{opacity:0}
+@keyframes bxIn{from{transform:var(--t) scale(.6);opacity:0}to{transform:var(--t) scale(1);opacity:1}}
+.cell.boxc{background:#E9DCC4;box-shadow:inset 0 0 0 2px rgba(122,82,48,.45)}
+.lvBoard rect.pb{fill:#A0703F;stroke:#5B3A1A;stroke-width:1}
+#newRule .bxI{width:34px;height:34px;flex:none}
+/* itération 34 : facture en retard */
+.lvBoard rect.pb2{fill:#D6453D;stroke:#7A1E14;stroke-width:1.4}
+#newRule .bx2I{position:relative;width:40px;height:34px;flex:none}#newRule .bx2I img{position:absolute;top:0;width:30px;height:30px}#newRule .bx2I img+img{left:12px;top:4px}
+@media (prefers-reduced-motion:no-preference){.bx.hit{animation:lkCrack .42s ease-out}}
+/* itération 38 : crédit qui grossit */
+.lvBoard rect.pcr{fill:#6B3A8C;stroke:#33164A;stroke-width:1.4}
+.cell.creditc{background:#EBD6F2;box-shadow:inset 0 0 0 2px rgba(107,58,140,.5)}
+#newRule .crI{width:34px;height:34px;flex:none}
+@keyframes crGrow{0%{opacity:0;scale:.2}60%{opacity:1;scale:1.18}100%{scale:1}}
+@media (prefers-reduced-motion:no-preference){.bx.grow{animation:crGrow .45s ease-out}}
+/* itération 39 : éclats de matière (couleur et forme selon la famille de la pièce ; CSS seulement) */
+.spk{position:absolute;left:0;top:0;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;pointer-events:none;z-index:7;background:var(--col);
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.85),0 1px 3px rgba(0,0,0,.25);animation:spkOut .62s cubic-bezier(.15,.8,.35,1) forwards}
+.spk.s-disc{border-radius:50%;box-shadow:inset -2px -2px 0 rgba(0,0,0,.2),0 0 0 1.5px #FFF6C8,0 0 8px rgba(255,214,90,.9)}
+.spk.s-rect{width:16px;height:10px;border-radius:2px}
+.spk.s-chip{border-radius:2px 7px 2px 7px}
+.spk.s-leaf{width:15px;border-radius:0 75% 0 75%}
+.spk.s-dot{width:11px;height:11px;border-radius:50%}
+.spk.s-spark{width:5px;height:17px;border-radius:3px;box-shadow:0 0 8px var(--col),0 0 0 1px #fff}
+.spk.s-star{clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);width:17px;height:17px;margin:-8.5px 0 0 -8.5px}
+@keyframes spkOut{0%{transform:translate(var(--x),var(--y)) scale(.5) rotate(0)}30%{transform:translate(calc((var(--x) + var(--x2)) / 2),calc((var(--y) + var(--y2)) / 2)) scale(1.25) rotate(90deg);opacity:1}100%{transform:translate(var(--x2),var(--y2)) scale(.55) rotate(220deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){.spk{display:none}}
 .pc{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;transition:transform .22s cubic-bezier(.3,.1,.5,1.25);will-change:transform}
 .pc .in{width:88%;height:88%;display:block;border-radius:28%;position:relative}
 .pc img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25));pointer-events:none}
@@ -105,6 +154,28 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .pc.billetH .in,.pc.billetV .in{opacity:.55}
 .pc.bimbim .in{animation:charge .9s ease-in-out infinite}
 .pc.cauriOr .in{filter:drop-shadow(0 0 8px #FFD54F) saturate(1.4) brightness(1.1)}
+/* itération 26 : pièces d'or (carré de 4) et leur envol */
+.pc.piecesOr .in{filter:drop-shadow(0 0 6px #FFC93C);animation:orBob 1.6s ease-in-out infinite}
+.pc.piecesOr .in::after{content:'';position:absolute;inset:-8%;border-radius:50%;border:2px dashed rgba(255,214,90,.85);animation:orSpin 4s linear infinite}
+@keyframes orBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6%)}}
+@keyframes orSpin{to{transform:rotate(360deg)}}
+.fly{position:absolute;left:0;top:0;pointer-events:none;z-index:6;transition:transform .42s cubic-bezier(.45,-0.3,.4,1.3);filter:drop-shadow(0 0 8px #FFD54F)}
+.fly img{width:100%;height:100%;object-fit:contain;display:block}
+.fly.bil{filter:drop-shadow(0 0 8px #8FE3B0);transition:transform .3s cubic-bezier(.3,.7,.4,1.2)}
+.pc.born .sp{animation:bornIn .35s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes bornIn{0%{transform:scale(.2)}100%{transform:scale(1)}}
+.pc.billetV.born .sp{animation-name:bornInV}
+@keyframes bornInV{0%{transform:rotate(90deg) scale(.2)}100%{transform:rotate(90deg) scale(1)}}
+#fin{position:absolute;left:50%;top:124px;transform:translateX(-50%);z-index:30;pointer-events:none;
+  background:rgba(20,17,90,.82);color:#fff;font:600 13px/1.2 system-ui,sans-serif;padding:7px 14px;border-radius:999px;white-space:nowrap}
+#fx path.trail{fill:none;stroke:#FFE27A;stroke-width:3;stroke-dasharray:4 6;stroke-linecap:round;opacity:.9;animation:zap .5s ease-out forwards}
+#newRule{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:7;pointer-events:none;display:flex;align-items:center;gap:10px;box-sizing:border-box;width:min(92%,400px);padding:8px 14px 8px 8px;border-radius:16px;background:linear-gradient(135deg,#1E1A78,#2D2A8C);color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 6px 18px rgba(20,17,90,.4),inset 0 0 0 2px #F6B73C;opacity:0;transition:opacity .3s}
+#newRule.on{opacity:1}
+#newRule b{color:#FFD166;display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+#newRule .sq{display:grid;grid-template-columns:repeat(2,18px);gap:2px;flex:none;padding:3px;border-radius:8px;background:rgba(255,255,255,.12)}
+#newRule .sq img{width:18px;height:18px;object-fit:contain}
+#newRule .eq{font-size:18px;flex:none}
+#newRule .res{width:34px;height:34px;flex:none;object-fit:contain;filter:drop-shadow(0 0 6px #FFC93C)}
 .pc.shake{animation:shake .3s}
 @keyframes shake{25%{translate:-5px 0}75%{translate:5px 0}}
 @keyframes pulse{50%{transform:scale(1.12)}}
@@ -249,11 +320,120 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #curtain .pcs img{width:44px;height:44px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
 #curtain .bb{width:110px}
 @media (prefers-reduced-motion:reduce){#curtain{display:none!important}}
+/* itération 23 : entrée de monde (page de transition plein écran, une fois par monde) */
+#wIntro{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff;text-align:center;
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0);
+  background:radial-gradient(120% 60% at 50% 34%,rgba(255,255,255,.30),transparent 60%),linear-gradient(180deg,var(--wc,#252B6B) 0,#1E2161 118%)}
+#wIntro[hidden]{display:none}
+#wIntro .wiRays{position:absolute;left:50%;top:34%;width:820px;height:820px;margin:-410px 0 0 -410px;border-radius:50%;opacity:.2;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,#fff 0 9deg,transparent 9deg 24deg)}
+#wIntro .wiIn{position:relative;width:100%;max-width:420px;max-height:100%;overflow:auto;padding:18px 18px 18px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#wIntro .wiK{display:inline-block;padding:5px 14px;border-radius:999px;background:rgba(0,0,0,.22);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+#wIntro h2{margin:0;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-weight:800;font-size:44px;line-height:1;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+#wIntro .wiM{margin:0;font-weight:700;font-size:16px;line-height:1.3;max-width:300px;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+#wIntro .wiHero{position:relative;width:240px;height:178px;margin:2px 0}
+#wIntro .wiGate{position:absolute;left:50%;bottom:0;width:206px;margin-left:-103px}
+#wIntro .wiGate svg{width:100%;height:auto;display:block;overflow:visible}
+#wIntro .wiGate .gdoor{transform-box:fill-box}
+#wIntro .wiGate .gdoor.l{transform-origin:0 50%}
+#wIntro .wiGate .gdoor.r{transform-origin:100% 50%}
+#wIntro .wiIco{position:absolute;left:50%;bottom:146px;width:44px;height:44px;margin-left:-22px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.3))}
+#wIntro .wiBB{position:absolute;right:-8px;bottom:-6px;width:86px;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25))}
+#wIntro .wiPcs{position:absolute;inset:0;pointer-events:none}
+#wIntro .wiPcs img{position:absolute;width:34px;height:34px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
+#wIntro .wiSubs{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;width:100%}
+#wIntro .wiSubs li{display:flex;align-items:center;gap:10px;background:#fff;color:var(--ind,#252B6B);border-radius:14px;padding:6px 10px;text-align:left;box-shadow:0 4px 0 rgba(0,0,0,.16)}
+#wIntro .wiSubs li img{width:32px;height:32px;flex:none}
+#wIntro .wiSubs li b{display:block;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-size:17px;line-height:1.05}
+#wIntro .wiSubs li small{display:block;color:var(--muted,#5b6080);font-size:12px;line-height:1.25}
+#wIntro .wiSubs li .n{margin-left:auto;flex:none;font-weight:800;font-size:12px;color:var(--muted,#5b6080)}
+#wIntro .wiRoad{list-style:none;margin:4px 0 0;padding:0;display:flex;align-items:flex-start;justify-content:space-between;width:100%;max-width:330px;position:relative}
+#wIntro .wiRoad::before{content:'';position:absolute;left:24px;right:24px;top:20px;height:4px;border-radius:2px;background:rgba(255,255,255,.28)}
+#wIntro .wiRoad li{text-shadow:0 1px 2px rgba(0,0,0,.45);position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;width:72px;font-size:11px;font-weight:700;line-height:1.1}
+#wIntro .wiRoad li i{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 2px rgba(255,255,255,.4)}
+#wIntro .wiRoad li i img{width:28px;height:28px}
+#wIntro .wiRoad li.done i{background:#FFC53D;box-shadow:inset 0 0 0 2px #fff}
+#wIntro .wiRoad li.cur i{background:#fff;box-shadow:0 0 0 4px #FFC53D}
+#wIntro .wiRoad li.todo i img{opacity:.45;filter:grayscale(1)}
+#wIntro .wiRoad li.todo{opacity:.75}
+#wIntro .row{display:flex;gap:10px;width:100%;margin-top:4px}
+#wIntro .btn.alt{flex:0 0 auto;min-width:112px}
+@media (max-height:680px){#wIntro h2{font-size:36px}#wIntro .wiHero{height:132px;width:200px}#wIntro .wiGate{width:160px;margin-left:-80px}#wIntro .wiIco{width:36px;height:36px;margin-left:-18px;bottom:110px}#wIntro .wiBB{width:66px}#wIntro .wiSubs li{padding:4px 10px}#wIntro .wiSubs li small{display:none}}
+@media (prefers-reduced-motion:no-preference){
+  #wIntro.on .wiIn{animation:wiUp .45s cubic-bezier(.3,1.4,.5,1) both}
+  #wIntro.on .wiRays{animation:wiSpin 24s linear infinite}
+  #wIntro.on .glock{animation:wiWig 2.6s ease-in-out 1.2s infinite}
+  #wIntro.on .wiIco{animation:wiIco .6s cubic-bezier(.3,1.6,.5,1) .5s both}
+  #wIntro.on .wiBB{animation:wiHop .9s ease-in-out .8s 2 both}
+  #wIntro.on .wiPcs img{animation:wiFloat 2.6s ease-in-out var(--d,0s) infinite alternate}
+  #wIntro.on .wiSubs li{animation:wiUp .4s cubic-bezier(.3,1.4,.5,1) calc(.5s + var(--i,0) * .12s) both}
+  #wIntro.on .wiRoad li.cur i{animation:wiPulse 1.4s ease-in-out 1.2s infinite}
+}
+@keyframes wiUp{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes wiSpin{to{transform:rotate(360deg)}}
+@keyframes wiWig{0%,70%,100%{transform:none}76%{transform:rotate(-12deg)}84%{transform:rotate(10deg)}92%{transform:rotate(-6deg)}}
+@keyframes wiIco{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+@keyframes wiHop{0%,100%{transform:none}40%{transform:translateY(-14px) rotate(-6deg)}70%{transform:translateY(0) rotate(4deg)}}
+@keyframes wiFloat{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-10px) rotate(6deg)}}
+@keyframes wiPulse{0%,100%{box-shadow:0 0 0 4px #FFC53D}50%{box-shadow:0 0 0 9px rgba(255,197,61,.35)}}
+#wIntro .wiGate .glock{transform-box:fill-box;transform-origin:50% 50%}
+#wIntro .wiGate .glow{display:none}
+/* ---------- itération 24 : fin de parcours, « Diplôme Bim Bim » (veille : écran de fin d'épisode Candy Crush, objectif « 3 étoiles partout ») ---------- */
+#jDone{position:absolute;inset:0;z-index:38;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff;text-align:center;
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0);
+  background:radial-gradient(110% 55% at 50% 22%,rgba(255,197,61,.34),transparent 62%),linear-gradient(180deg,#2E3590 0,#151A4A 100%)}
+#jDone[hidden]{display:none}
+#jDone .jdRays{position:absolute;left:50%;top:22%;width:820px;height:820px;margin:-410px 0 0 -410px;border-radius:50%;opacity:.16;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,#FFC53D 0 8deg,transparent 8deg 22deg)}
+#jDone .jdConf{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#jDone .jdConf i{position:absolute;top:-24px;width:9px;height:14px;border-radius:2px;opacity:.95;animation:fall var(--d,3s) linear var(--w,0s) forwards}
+#jDone .jdIn{position:relative;width:100%;max-width:420px;max-height:100%;overflow:auto;padding:16px 16px 16px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#jDone .jdK{display:inline-block;padding:5px 14px;border-radius:999px;background:rgba(0,0,0,.25);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#FFD866}
+#jDone h2{margin:0;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-weight:800;font-size:34px;line-height:1.02;text-shadow:0 3px 0 rgba(0,0,0,.3)}
+#jDone .jdCard{position:relative;width:100%;background:#FFF9EC;color:var(--ind,#252B6B);border-radius:20px;padding:54px 14px 12px;margin-top:40px;
+  box-shadow:0 8px 0 rgba(0,0,0,.22),inset 0 0 0 3px #F2D79A,inset 0 0 0 7px #FFF9EC,inset 0 0 0 8px #E8C978}
+#jDone .jdMed{position:absolute;left:50%;top:-44px;width:88px;height:88px;margin-left:-44px;border-radius:50%;padding:6px;
+  background:conic-gradient(#E8902A 0 25%,#2E9E6B 0 50%,#7A5AE0 0 75%,#2B6FD9 0);box-shadow:0 6px 10px rgba(0,0,0,.3)}
+#jDone .jdMed .av{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;box-shadow:0 0 0 3px #fff}
+#jDone .jdMed .av img,#jDone .jdMed .av svg{width:100%;height:100%;display:block;object-fit:cover}
+#jDone .jdBB{position:absolute;right:6px;top:-30px;width:62px;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25))}
+#jDone .jdTro{position:absolute;left:8px;top:-26px;width:52px;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25))}
+#jDone .jdTit{margin:0;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-weight:800;font-size:22px;line-height:1;letter-spacing:.04em;color:#C46F00}
+#jDone .jdTo{margin:4px 0 0;font-size:13px;line-height:1.35;color:var(--muted,#5b6080)}
+#jDone .jdTo b{color:var(--ind,#252B6B);font-size:15px}
+#jDone .jdWorlds{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#jDone .jdWorlds li{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:800;line-height:1.1}
+#jDone .jdWorlds li i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--wc,#252B6B);box-shadow:0 3px 0 rgba(0,0,0,.18),inset 0 0 0 3px rgba(255,255,255,.55)}
+#jDone .jdWorlds li i img{width:28px;height:28px}
+#jDone .jdWorlds li.full i{box-shadow:0 3px 0 rgba(0,0,0,.18),inset 0 0 0 3px #FFC53D,0 0 0 3px #FFC53D}
+#jDone .jdWorlds li small{font-weight:700;color:var(--muted,#5b6080)}
+#jDone .jdTot{display:flex;justify-content:center;gap:6px;margin:10px 0 0;padding:0;list-style:none}
+#jDone .jdTot li{flex:1;background:#fff;border-radius:12px;padding:6px 4px;box-shadow:inset 0 0 0 2px #F2D79A;font-size:11px;font-weight:700;color:var(--muted,#5b6080);line-height:1.15}
+#jDone .jdTot li b{display:block;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-size:20px;line-height:1;color:var(--ind,#252B6B)}
+#jDone .jdTot li svg{width:16px;height:16px;vertical-align:-3px}
+#jDone .jdDate{margin:8px 0 0;font-size:11px;color:var(--muted,#5b6080)}
+#jDone #jdP{margin:2px 0 0;font-weight:700;font-size:15px;line-height:1.35;max-width:340px;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+#jDone .row{display:flex;gap:10px;width:100%;margin-top:2px}
+#jDone .row .btn{flex:1}
+#jDone .btn.alt{flex:0 0 auto;min-width:104px}
+.arrive .arBtn{position:absolute;left:-40px;top:-80px;width:80px;height:104px;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto;border-radius:16px}
+.arrive .arBtn:focus-visible{outline:3px solid #FFC53D;outline-offset:2px}
+@media (max-height:680px){#jDone h2{font-size:28px}#jDone .jdCard{padding-top:50px}#jDone .jdWorlds li i{width:40px;height:40px}#jDone .jdTot li b{font-size:17px}#jDone .jdDate{display:none}}
+@media (prefers-reduced-motion:no-preference){
+  #jDone.on .jdIn{animation:wiUp .5s cubic-bezier(.3,1.4,.5,1) both}
+  #jDone.on .jdRays{animation:wiSpin 28s linear infinite}
+  #jDone.on .jdMed{animation:wiIco .7s cubic-bezier(.3,1.6,.5,1) .35s both}
+  #jDone.on .jdBB{animation:wiHop .9s ease-in-out .9s 3 both}
+  #jDone.on .jdWorlds li{animation:wiUp .4s cubic-bezier(.3,1.4,.5,1) calc(.6s + var(--i,0) * .14s) both}
+  #jDone.on .jdTot li{animation:wiUp .4s cubic-bezier(.3,1.4,.5,1) calc(1.2s + var(--i,0) * .1s) both}
+  .arrive.won .arBtn{animation:jdGlow 2.4s ease-in-out infinite}
+}
+@keyframes jdGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,197,61,0)}50%{box-shadow:0 0 0 8px rgba(255,197,61,.35)}}
 /* ---------- itération 10 : décor propre à chaque monde (images fixes légères, en SVG) ---------- */
 .deco{position:absolute;left:0;right:0;pointer-events:none;background-repeat:repeat-y;background-size:100% 480px;background-position:center top}
 .deco.w-budget{background-color:rgba(232,144,42,.10)}.deco.w-epargne{background-color:rgba(46,158,107,.10)}
 .deco.w-avenir{background-color:rgba(122,90,224,.10)}.deco.w-bourse{background-color:rgba(43,111,217,.10)}
-.deco .wt{position:absolute;right:10px;font-family:"Baloo 2";font-weight:800;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:rgba(30,33,97,.45)}
+.deco .wt{position:absolute;right:10px;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-weight:800;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:rgba(30,33,97,.45)}
 .deco.w-budget{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 480'%3E%3Cg opacity='.55'%3E%3Crect x='4' y='96' width='62' height='44' rx='4' fill='%23B8641C'/%3E%3Cpath d='M0 96h70l-8-22H8z' fill='%23fff'/%3E%3Cpath d='M8 74h12l-4 22H4zM32 74h12l2 22H30zM56 74h8l6 22H58z' fill='%23E0567A'/%3E%3Ccircle cx='22' cy='92' r='7' fill='%23F2C14E'/%3E%3Ccircle cx='40' cy='91' r='6' fill='%236BB84A'/%3E%3Ccircle cx='54' cy='92' r='6' fill='%23E8902A'/%3E%3Crect x='338' y='330' width='58' height='40' rx='4' fill='%23B8641C'/%3E%3Cpath d='M332 330h68l-6-20h-56z' fill='%23fff'/%3E%3Cpath d='M344 310h10l-3 20h-12zM366 310h10l1 20h-12zM388 310h6l6 20h-10z' fill='%232B6FD9'/%3E%3Cellipse cx='34' cy='420' rx='24' ry='14' fill='%23C9822E'/%3E%3Cpath d='M12 418q22-18 44 0' fill='%23E3A14F'/%3E%3Ccircle cx='364' cy='150' r='10' fill='%23FFC53D'/%3E%3Ccircle cx='378' cy='162' r='8' fill='%23F69E23'/%3E%3C/g%3E%3C/svg%3E")}
 #game[data-w="budget"]{--wdeco:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 480'%3E%3Cg transform='translate(0 -40)' style='mix-blend-mode:normal'%3E%3Cg opacity='.22'%3E%3Crect x='4' y='96' width='62' height='44' rx='4' fill='%23B8641C'/%3E%3Cpath d='M0 96h70l-8-22H8z' fill='%23fff'/%3E%3Cpath d='M8 74h12l-4 22H4zM32 74h12l2 22H30zM56 74h8l6 22H58z' fill='%23E0567A'/%3E%3Ccircle cx='22' cy='92' r='7' fill='%23F2C14E'/%3E%3Ccircle cx='40' cy='91' r='6' fill='%236BB84A'/%3E%3Ccircle cx='54' cy='92' r='6' fill='%23E8902A'/%3E%3Crect x='338' y='330' width='58' height='40' rx='4' fill='%23B8641C'/%3E%3Cpath d='M332 330h68l-6-20h-56z' fill='%23fff'/%3E%3Cpath d='M344 310h10l-3 20h-12zM366 310h10l1 20h-12zM388 310h6l6 20h-10z' fill='%232B6FD9'/%3E%3Cellipse cx='34' cy='420' rx='24' ry='14' fill='%23C9822E'/%3E%3Cpath d='M12 418q22-18 44 0' fill='%23E3A14F'/%3E%3Ccircle cx='364' cy='150' r='10' fill='%23FFC53D'/%3E%3Ccircle cx='378' cy='162' r='8' fill='%23F69E23'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")}
 .deco.w-epargne{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 480'%3E%3Cg opacity='.5'%3E%3Cpath d='M22 170c-4-30 0-60 4-80h18c4 20 8 50 4 80z' fill='%237A5230'/%3E%3Ccircle cx='18' cy='78' r='20' fill='%233E8E5A'/%3E%3Ccircle cx='46' cy='70' r='24' fill='%232E9E6B'/%3E%3Ccircle cx='64' cy='88' r='14' fill='%233E8E5A'/%3E%3Crect x='342' y='360' width='46' height='44' rx='6' fill='%23C9822E'/%3E%3Cpath d='M334 362l31-34 31 34z' fill='%238A5A2B'/%3E%3Crect x='356' y='376' width='16' height='28' rx='3' fill='%236E4320'/%3E%3Cellipse cx='370' cy='150' rx='22' ry='16' fill='%23E0567A'/%3E%3Crect x='364' y='132' width='12' height='4' rx='2' fill='%237A1426'/%3E%3Ccircle cx='24' cy='400' r='9' fill='%23FFC53D'/%3E%3Ccircle cx='40' cy='410' r='7' fill='%23FFC53D'/%3E%3C/g%3E%3C/svg%3E")}
@@ -594,11 +774,65 @@ html.fsOn,html.fsOn body{background:#0E1440}
 .tools .tpop{position:absolute;right:0;bottom:calc(100% + 6px);display:flex;gap:6px;padding:6px;border-radius:14px;background:rgba(14,20,64,.92);box-shadow:0 8px 20px rgba(0,0,0,.3)}
 .tools .tpop[hidden]{display:none}
 #gGear[aria-expanded="true"]{background:#fff;color:var(--ind)}
+/* ---------- itération 22 : rideau « Nouveau monde » (veille : entrée de monde Candy Crush, nouvelle zone Royal Match) ---------- */
+#curtain.world{background:radial-gradient(120% 70% at 50% 35%,rgba(255,255,255,.3),transparent 62%),linear-gradient(180deg,var(--cc,#252B6B),#1E2161 120%)}
+#curtain .cw{position:relative;display:block;width:200px;height:168px;margin:2px 0}
+#curtain .cw svg{position:absolute;left:0;top:0;width:200px;height:168px;overflow:visible;filter:drop-shadow(0 8px 10px rgba(0,0,0,.3))}
+#curtain .cw .gdoor{transform-box:fill-box;transform:scaleX(.16)}
+#curtain .cw .gdoor.l{transform-origin:0 50%}
+#curtain .cw .gdoor.r{transform-origin:100% 50%}
+#curtain .cw .glock{display:none}
+#curtain .cw .cbb{position:absolute;left:50%;bottom:6px;width:74px;margin-left:-37px;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25))}
+#curtain .wsubs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:320px}
+#curtain .wsubs span{background:rgba(255,255,255,.2);border-radius:999px;padding:3px 12px;font-weight:700;font-size:13px}
+#curtain .wsubs span.now{background:#fff;color:var(--ind)}
+#curtain .wico{width:40px;height:40px;vertical-align:-8px;margin-right:6px}
+@media (prefers-reduced-motion:no-preference){
+  #curtain.world.on .cw .gdoor{animation:gOpen .85s cubic-bezier(.55,0,.3,1.25) .55s both;transform:scaleX(1)}
+  #curtain.world.on .cw .glock{display:inline;transform-box:fill-box;transform-origin:50% 50%;animation:lockOff .5s ease-in .3s both}
+  #curtain.world.on .cw .cbb{animation:cwWalk 1.1s ease-in-out 1.2s both}
+  #curtain.world.on .t{animation:titlePop .5s cubic-bezier(.2,1.6,.4,1) .2s both}
+  #curtain.world.on .wsubs span{animation:dIn .3s ease-out calc(.9s + var(--i,0) * .12s) both}
+}
+@keyframes cwWalk{0%{transform:translateY(34px) scale(.7);opacity:0}40%{opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
+/* itération 25 : défi de la semaine */
+#wkBtn{position:absolute;right:12px;top:76px;z-index:7;width:64px;min-height:44px;padding:6px 4px 6px;border:0;border-radius:18px;background:#fff;box-shadow:0 3px 10px rgba(30,33,97,.25);display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ind);font:800 12px/1 'Baloo 2',system-ui,sans-serif;cursor:pointer}
+#wkBtn svg{width:36px;height:30px;display:block}
+#wkBtn .wkBar{width:50px;height:6px;border-radius:4px;background:#EEEEF6;overflow:hidden}
+#wkBtn .wkBar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--amb),var(--gold));transition:width .5s}
+#wkBtn .cdot{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:#E0453A;box-shadow:0 0 0 2px #fff;animation:pulse 1.6s ease-in-out infinite}
+#wkBtn.full{box-shadow:0 0 0 3px var(--gold),0 3px 10px rgba(30,33,97,.25)}
+#wkBtn:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+#wkBtn.bump{animation:wkBump .8s ease-out}
+@keyframes wkBump{25%{transform:scale(1.2) rotate(-7deg)}55%{transform:scale(.95) rotate(4deg)}80%{transform:scale(1.04)}}
+#week .wkHead{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+#week .wkHead svg{width:64px;height:54px;flex:none;filter:drop-shadow(0 3px 0 rgba(30,33,97,.18))}
+#week h2{margin:0}
+#week #weekP{margin:4px 0 0;font-size:14px;line-height:1.4}
+#week .wkTrack{position:relative;margin:6px 0 12px;padding-top:8px}
+#week .wkLine{position:absolute;left:12%;right:12%;top:36px;height:8px;border-radius:5px;background:#EEEEF6;overflow:hidden}
+#week .wkLine i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amb),var(--gold));border-radius:5px;transition:width .6s}
+#week ol{position:relative;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#week li{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:0 2px}
+#week li .wkIc{width:56px;height:56px;border-radius:50%;background:#F6F3EC;display:grid;place-items:center;box-shadow:inset 0 0 0 3px #E4DED0}
+#week li .wkIc img{width:36px;height:36px;object-fit:contain;filter:grayscale(.6);opacity:.75}
+#week li.next .wkIc{background:#FFF6E3;box-shadow:inset 0 0 0 3px var(--amb)}
+#week li.next .wkIc img,#week li.done .wkIc img{filter:none;opacity:1}
+#week li.done .wkIc{background:#FFE9A8;box-shadow:inset 0 0 0 3px var(--gold),0 0 12px rgba(255,197,61,.7)}
+#week li b{font:800 15px/1.1 'Baloo 2',system-ui,sans-serif;color:var(--ind);margin-top:3px}
+#week li small{font-size:11.5px;line-height:1.25;color:#4A4A6A}
+#week li .ok{position:absolute;top:-2px;right:calc(50% - 32px);width:22px;height:22px;border-radius:50%;background:#2E9E6B;color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+#week .wkTip{display:flex;gap:10px;align-items:center;background:#EEF3FF;border-radius:14px;padding:9px 12px;font-size:14px;line-height:1.4;margin:0 0 8px}
+#week .wkTip img{width:40px;height:40px;flex:none;object-fit:contain}
+.chip.wkChip{background:linear-gradient(90deg,#FFE9A8,#FFF8E1);box-shadow:0 0 0 2px var(--gold);animation:wkShine 1.2s ease-out}
+@keyframes wkShine{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}}
+@media (prefers-reduced-motion:reduce){#wkBtn .cdot,#wkBtn.bump,.chip.wkChip{animation:none}#wkBtn .wkBar i,#week .wkLine i{transition:none}}
+@media (max-width:340px){#wkBtn{width:56px;right:8px}#week li .wkIc{width:48px;height:48px}#week li .wkIc img{width:30px;height:30px}}
 </style>
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.21.0"></script>
+<script src="jeu-1.js?v=0.39.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -620,6 +854,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
     <div id="mapWrap">
       <div id="map"><div class="focus" id="focus" aria-hidden="true"><div class="row"><div><small id="fW"></small><b id="fS"></b></div><div class="m"><small>Ma maîtrise</small><b id="fM"></b></div></div><div class="fb"><i id="fB"></i></div></div><div id="path"></div></div>
       <div id="rail" aria-hidden="true"><div class="done" id="rDone"></div><div class="th" id="rTh"></div><div class="tl" id="rTl"></div></div>
+      <button type="button" id="wkBtn" aria-haspopup="dialog" aria-label="Défi de la semaine"><svg viewBox="0 0 48 40" aria-hidden="true"><path d="M6 17c0-8 7-13 18-13s18 5 18 13z" fill="#8A4B1C"/><path d="M9 16c1-6 7-9 15-9s14 3 15 9z" fill="#B5652A"/><rect x="5" y="16" width="38" height="20" rx="3" fill="#A0561F"/><rect x="5" y="16" width="38" height="5" fill="#FFC53D"/><rect x="21" y="4" width="6" height="32" fill="#FFC53D"/><rect x="19.5" y="17.5" width="9" height="10" rx="2" fill="#252B6B"/><circle cx="24" cy="22" r="1.8" fill="#FFC53D"/><path d="M5 33h38v3H5z" fill="#6E3913"/></svg><span class="wkBar" aria-hidden="true"><i id="wkBarI"></i></span><span id="wkN" aria-hidden="true">0/33</span><i class="cdot" id="wkDot" hidden></i></button>
       <button type="button" id="goCur" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="#252B6B" stroke-width="2.2"/><circle cx="12" cy="12" r="3" fill="#F69E23"/></svg>Niveau en cours</button>
       <div id="pop" aria-live="polite"><div class="pt"><b id="popT"></b><span class="ps" id="popP"></span></div><button type="button" id="popGo">Jouer</button><span id="popLock" hidden role="img" aria-label="Fermé"></span></div>
     </div>
@@ -641,7 +876,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
     <p id="kbSay" class="sr" aria-live="polite"></p>
     <div class="gfoot">
       <img id="gBB" class="calm" src="data:image/webp;base64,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" alt="Bim Bim">
-      <div class="bubble" id="gSay" aria-live="polite"></div>
+      <div id="fin" hidden role="status">Touche l’écran pour aller plus vite</div><div class="bubble" id="gSay" aria-live="polite"></div>
       <div class="tools">
         <button id="gHint" aria-label="Montre-moi un coup">?</button>
         <button id="gSound" aria-label="Son" aria-pressed="true">♪</button>
@@ -657,6 +892,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
       <div class="present"><img id="lvlBB" alt=""><div class="say"><b id="lvlSayT">Bim Bim te présente le niveau</b><span id="lvlTip"></span></div></div>
       <p class="olbl" id="lvlOl">Ton objectif</p>
       <div class="gbigs" id="lvlGoals"></div>
+      <div class="lvBoard" id="lvlBoard" hidden><svg id="lvlBoardSvg" aria-hidden="true" focusable="false"></svg><p id="lvlBoardT"></p></div>
       <p id="lvlP"></p>
       <p class="tierInfo" id="lvlTier" style="display:none"></p>
       <p class="serieInfo" id="lvlSerie" style="display:none"></p>
@@ -698,6 +934,17 @@ html.fsOn,html.fsOn body{background:#0E1440}
     </div>
   </div>
 
+  <!-- feuille : défi de la semaine (itération 25) -->
+  <div class="sheet" id="week" role="dialog" aria-modal="true" aria-labelledby="weekT">
+    <div class="box">
+      <div class="wkHead"><svg viewBox="0 0 48 40" aria-hidden="true"><path d="M6 17c0-8 7-13 18-13s18 5 18 13z" fill="#8A4B1C"/><path d="M9 16c1-6 7-9 15-9s14 3 15 9z" fill="#B5652A"/><rect x="5" y="16" width="38" height="20" rx="3" fill="#A0561F"/><rect x="5" y="16" width="38" height="5" fill="#FFC53D"/><rect x="21" y="4" width="6" height="32" fill="#FFC53D"/><rect x="19.5" y="17.5" width="9" height="10" rx="2" fill="#252B6B"/><circle cx="24" cy="22" r="1.8" fill="#FFC53D"/><path d="M5 33h38v3H5z" fill="#6E3913"/></svg><div><h2 id="weekT">Défi de la semaine</h2><p id="weekP" aria-live="polite"></p></div></div>
+      <div class="wkTrack"><div class="wkLine" aria-hidden="true"><i id="weekLine"></i></div><ol id="weekSteps" aria-label="Les 4 coffres de la semaine"></ol></div>
+      <p class="wkTip"><img id="weekTipImg" alt=""><span id="weekTip"></span></p>
+      <p class="note">Étoiles, cauris et vies du jeu, sans valeur en argent. Chaque lundi, un nouveau défi commence ; ce que tu as gagné reste à toi.</p>
+      <div class="row"><button class="btn alt" id="weekClose">Fermer</button><button class="btn amb" id="weekPlay">Jouer</button></div>
+    </div>
+  </div>
+
   <!-- feuille : fin de niveau -->
   <div class="sheet" id="end" role="dialog" aria-modal="true" aria-labelledby="endT">
     <div class="box">
@@ -717,6 +964,19 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
   <!-- itération 9 : rideau de transition entre la carte et le plateau -->
   <div id="curtain" role="status" aria-live="polite"></div>
+  <!-- itération 23 : entrée de monde (une fois par monde, avant son premier niveau) -->
+  <div id="wIntro" role="dialog" aria-modal="true" aria-labelledby="wiT" aria-describedby="wiM" hidden>
+    <div class="wiRays" aria-hidden="true"></div>
+    <div class="wiIn">
+      <span class="wiK" id="wiK"></span>
+      <h2 id="wiT"></h2>
+      <p class="wiM" id="wiM"></p>
+      <div class="wiHero" aria-hidden="true"><div class="wiPcs" id="wiPcs"></div><div class="wiGate" id="wiGate"></div><img class="wiIco" id="wiIco" alt=""><img class="wiBB" id="wiBB" alt=""></div>
+      <ul class="wiSubs" id="wiSubs" aria-label="Dans ce monde"></ul>
+      <ol class="wiRoad" id="wiRoad" aria-label="Mon parcours"></ol>
+      <div class="row"><button class="btn alt" id="wiLater">Plus tard</button><button class="btn amb" id="wiGo">Entrer</button></div>
+    </div>
+  </div>
 
   <!-- itération 18 : écran de fin de sous-monde (page de transition entre deux sous-mondes) -->
   <div id="subDone" role="dialog" aria-modal="true" aria-labelledby="sdT" aria-describedby="sdP" hidden>
@@ -731,6 +991,28 @@ html.fsOn,html.fsOn body{background:#0E1440}
       <p id="sdP"></p>
       <div class="sdNext" id="sdNext"></div>
       <button class="btn amb" id="sdGo">Continuer</button>
+    </div>
+  </div>
+
+  <!-- itération 24 : fin de parcours (« Diplôme Bim Bim ») -->
+  <div id="jDone" role="dialog" aria-modal="true" aria-labelledby="jdT" aria-describedby="jdP" hidden>
+    <div class="jdRays" aria-hidden="true"></div>
+    <div class="jdConf" id="jdConf" aria-hidden="true"></div>
+    <div class="jdIn">
+      <span class="jdK">Parcours terminé</span>
+      <h2 id="jdT">Bravo !</h2>
+      <div class="jdCard" id="jdCard">
+        <span class="jdMed" id="jdMed" aria-hidden="true"></span>
+        <img class="jdTro" id="jdTro" alt="">
+        <img class="jdBB" id="jdBB" alt="">
+        <p class="jdTit">DIPLÔME BIM BIM</p>
+        <p class="jdTo" id="jdTo"></p>
+        <ul class="jdWorlds" id="jdWorlds" aria-label="Mes 4 mondes"></ul>
+        <ul class="jdTot" id="jdTot" aria-label="Mon bilan"></ul>
+        <p class="jdDate" id="jdDate"></p>
+      </div>
+      <p id="jdP"></p>
+      <div class="row"><button class="btn alt" id="jdMap">Carte</button><button class="btn amb" id="jdAim">Viser 3 étoiles</button></div>
     </div>
   </div>
 
@@ -756,12 +1038,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.21.0"></script>
-<script src="jeu-3.js?v=0.21.0"></script>
-<script src="jeu-4.js?v=0.21.0"></script>
-<script src="jeu-5.js?v=0.21.0"></script>
-<script src="jeu-6.js?v=0.21.0"></script>
-<script src="jeu-7.js?v=0.21.0"></script>
-<script src="jeu-8.js?v=0.21.0"></script>
+<script src="jeu-2.js?v=0.39.0"></script>
+<script src="jeu-3.js?v=0.39.0"></script>
+<script src="jeu-4.js?v=0.39.0"></script>
+<script src="jeu-5.js?v=0.39.0"></script>
+<script src="jeu-6.js?v=0.39.0"></script>
+<script src="jeu-7.js?v=0.39.0"></script>
+<script src="jeu-8.js?v=0.39.0"></script>
+<script src="jeu-9.js?v=0.39.0"></script>
 </body>
 </html>

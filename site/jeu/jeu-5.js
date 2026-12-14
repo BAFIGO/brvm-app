@@ -49,7 +49,7 @@
   function fresh(now) {
     return { v: 1, stars: {}, best: {}, cauris: 100, lives: MAX_LIVES, livesAt: now || 0,
              streak: 0, lastWinDay: null, poches: { securite: 0, projet: 0 }, played: 0,
-             serie: 0, stats: {}, coffres: {}, mission: null, maitrise: {}, daily: null };
+             serie: 0, stats: {}, coffres: {}, mission: null, maitrise: {}, daily: null, week: null };
   }
 
   function sanitize(s, now) {
@@ -87,6 +87,12 @@
     if (s.daily && typeof s.daily === 'object' && typeof s.daily.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.daily.d)) {
       var dk = Number(s.daily.k);
       if (dk >= 1 && dk <= 7 && dk % 1 === 0) f.daily = { d: s.daily.d, k: dk };
+    }
+    // itération 25 : défi de la semaine — un lundi au bon format, des entiers bornés, un drapeau strictement vrai
+    if (s.week && typeof s.week === 'object' && typeof s.week.w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.week.w)) {
+      var wp = Number(s.week.p), wg = Number(s.week.g);
+      f.week = { w: s.week.w, p: wp >= 0 && wp <= WEEK_CAP && wp % 1 === 0 ? wp : 0,
+                 g: wg >= 0 && wg <= WEEK.length && wg % 1 === 0 ? wg : 0, seen: s.week.seen === true };
     }
     return f;
   }
@@ -341,6 +347,51 @@
     return { k: x.k, cauris: r.cauris, lives: lives, reset: x.reset };
   }
 
+  // ---------- itération 25 : défi de la semaine ----------
+  // Veille : Royal Match (« Book of Treasure », « Mission Pursuit ») et Candy Crush épinglent sur l'écran principal
+  // un événement à paliers qui se remplit en jouant, renouvelé chaque semaine. Ici : chaque niveau réussi apporte
+  // ses étoiles (1 à 3, rejouer compte) ; 4 coffres virtuels à 5, 12, 21 et 33 étoiles, donnés tout seuls.
+  // Lundi -> dimanche, heure du téléphone. Une horloge reculée ne remet rien à zéro (pas de coffres gagnés deux fois).
+  var WEEK = [{ at: 5, cauris: 20, lives: 0 }, { at: 12, cauris: 40, lives: 1 }, { at: 21, cauris: 60, lives: 2 },
+              { at: 33, cauris: 120, lives: MAX_LIVES }];
+  var WEEK_CAP = 999;
+  /** Lundi de la semaine de `now` (AAAA-MM-JJ, heure locale). */
+  function weekOf(now) { var d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dayOf(d.getTime()); }
+  function weekCur(s, now) {
+    var w = weekOf(now), x = s.week;
+    if (x && x.w >= w) return x;                       // même semaine (ou horloge reculée : on garde l'état)
+    return { w: w, p: 0, g: 0, seen: false };
+  }
+  /** État du défi (lecture seule). */
+  function week(s, now) {
+    var x = weekCur(s, now), end = new Date(x.w + 'T00:00:00'); end.setDate(end.getDate() + 7);
+    var nx = x.g < WEEK.length ? WEEK[x.g] : null;
+    return { w: x.w, points: x.p, given: x.g, seen: x.seen, max: WEEK[WEEK.length - 1].at,
+             paliers: WEEK.map(function (r, i) { return { k: i, at: r.at, cauris: r.cauris, lives: r.lives, done: i < x.g }; }),
+             next: nx ? nx.at : null, need: nx ? Math.max(0, nx.at - x.p) : 0,
+             leftMs: Math.max(0, end.getTime() - (now || 0)), tip: ((Math.floor(dayNum(x.w) / 7) % 4) + 4) % 4 };
+  }
+  function weekHold(s, now) { var x = weekCur(s, now); if (s.week !== x) s.week = x; return x; }
+  /** Ajoute les étoiles d'un niveau réussi (entier 1 à 3, sinon rien) ; donne les coffres atteints. Retourne les gains. */
+  function weekTrack(s, now, stars) {
+    stars = Number(stars);
+    if (!(stars >= 1 && stars <= 3 && stars % 1 === 0)) return [];
+    var x = weekHold(s, now), out = [];
+    x.p = Math.min(WEEK_CAP, x.p + stars);
+    while (x.g < WEEK.length && x.p >= WEEK[x.g].at) {
+      var r = WEEK[x.g];
+      regen(s, now);
+      var lives = Math.min(r.lives, MAX_LIVES - s.lives);
+      s.lives += lives; if (s.lives >= MAX_LIVES) s.livesAt = now || s.livesAt;
+      s.cauris += r.cauris;
+      out.push({ k: x.g, at: r.at, cauris: r.cauris, lives: lives });
+      x.g++;
+    }
+    return out;
+  }
+  /** Le joueur a vu le défi de cette semaine (la pastille « nouveau » s'éteint). */
+  function weekSeen(s, now) { weekHold(s, now).seen = true; }
+
   return { MAX_LIVES: MAX_LIVES, LIFE_MS: LIFE_MS, POCHE: POCHE, BOURSE_FIRST_LEVEL: BOURSE_FIRST_LEVEL, EXTRA_MOVES_PRICE: EXTRA_MOVES_PRICE,
            fresh: fresh, sanitize: sanitize, current: current, canPlay: canPlay, win: win, lose: lose, regen: regen,
            nextLifeIn: nextLifeIn, buyMoves: buyMoves, pochesFull: pochesFull, dayOf: dayOf,
@@ -349,6 +400,7 @@
            MISSION: MISSION, missionTurn: missionTurn, mission: mission, missionTrack: missionTrack, claimMission: claimMission,
            MAITRISE: MAITRISE, subStars: subStars, maitriseOf: maitriseOf, maitrise: maitrise, maitriseAward: maitriseAward,
            BOOST_PRICE: BOOST_PRICE, boostOffer: boostOffer, buyBoosts: buyBoosts,
-           DAILY_GRACE: DAILY_GRACE, daily: daily, claimDaily: claimDaily, subSummary: subSummary, gateOpen: gateOpen };
+           DAILY_GRACE: DAILY_GRACE, daily: daily, claimDaily: claimDaily, subSummary: subSummary, gateOpen: gateOpen,
+           WEEK: WEEK, weekOf: weekOf, week: week, weekTrack: weekTrack, weekSeen: weekSeen };
 });
 
