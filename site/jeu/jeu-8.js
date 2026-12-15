@@ -4,7 +4,7 @@
  *  entrée en scène et mélange animé (itération 41, 0.41.0), collecte vers l'objectif (itération 42, 0.42.0),
  *  rayons des pièces spéciales et alerte des derniers coups (itération 43, 0.43.0),
  *  combinaisons de pièces spéciales (itération 44, 0.44.0),
- *  indice qui montre le coup (itération 45, 0.45.0).
+ *  indice qui montre le coup (itération 45, 0.45.0) ; inchangé en 0.46.0 (stabilisation).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -419,5 +419,5 @@
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, VERSION: '0.45.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, VERSION: '0.46.0' };
 });

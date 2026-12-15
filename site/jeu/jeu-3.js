@@ -289,6 +289,10 @@
   // 2 crédits ; 78 « Garder plus » : 3. Ils remplacent le sable (même règle que les factures pour le remboursement).
   function creditCount(n, si, step, last) { return si !== 7 || last ? 0 : step === 4 ? 2 : step === 7 ? 3 : 0; }
   var R38 = {}; // coups rendus aux niveaux 75 et 78 (tools/bot38.js, 200 essais)
+  // Itération 47 (0.46.0) : STABILISATION. Mesure des 110 niveaux (tools/bot38.js, 60 essais, docs/difficulte.md).
+  // Règle : ne jamais durcir un niveau facile ; adoucir seulement doux/normal < 85 %, pics < 40 %, Grandes étapes < 35 %.
+  // Coups rendus APRÈS le plancher de 15 coups (comme R37).
+  var R47 = { 99: 2, 109: 2 };
 
   // Itération 2 : un niveau guidé par mécanique, dans l'ordre du parcours (le séquencement ne change pas).
   // Le premier coup est montré ; le joueur le fait lui-même (on apprend en faisant).
@@ -371,6 +375,7 @@
     moves += R38[n] || 0; // itération 38
     moves = Math.max(15, moves); // itération 26 : jamais moins de 15 coups
     moves += (R37[n] || [])[0] || 0; // itération 37 : après le plancher, sinon le plancher absorbe les coups rendus
+    moves += R47[n] || 0; // itération 47 (0.46.0) : adoucissements de la stabilisation
     var locks = nLocks ? lockPattern(mask, nLocks, 6007 * n + 3) : null;
     var nDouble = lockDouble(n, si, step, L.last); // itération 31
     if (locks && nDouble) locks = doubleLocks(locks, nDouble);
@@ -402,6 +407,6 @@
     };
   }
 
-  return { DIFF: DIFF, tierOf: tierOf, TUTORIALS: TUTORIALS, WORLD_COLORS: WORLD_COLORS, SUBS: SUBS, PIECES: PIECES, LEVELS: LEVELS, level: level, count: LEVELS.length, CARDS: CARDS, R26: R26, lockCount: lockCount, LOCK_MOVES: LOCK_MOVES, shapeName: shapeName, R30: R30, SHAPE_KINDS: SHAPE_KINDS, tallRows: tallRows, R29: R29, R31: R31, lockDouble: lockDouble, R35: R35, R32: R32, R33: R33, boxCount: boxCount, boxDouble: boxDouble, R34: R34, R36: R36, R37: R37, creditCount: creditCount, R38: R38 };
+  return { DIFF: DIFF, tierOf: tierOf, TUTORIALS: TUTORIALS, WORLD_COLORS: WORLD_COLORS, SUBS: SUBS, PIECES: PIECES, LEVELS: LEVELS, level: level, count: LEVELS.length, CARDS: CARDS, R26: R26, lockCount: lockCount, LOCK_MOVES: LOCK_MOVES, shapeName: shapeName, R30: R30, SHAPE_KINDS: SHAPE_KINDS, tallRows: tallRows, R29: R29, R31: R31, lockDouble: lockDouble, R35: R35, R32: R32, R33: R33, boxCount: boxCount, boxDouble: boxDouble, R34: R34, R36: R36, R37: R37, creditCount: creditCount, R38: R38, R47: R47 };
 });
 
