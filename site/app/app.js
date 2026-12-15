@@ -346,6 +346,8 @@
         .order("date").order("id"))),
       fractionnements: async () => { const { data, error } = await sb.from("fractionnements").select("ticker,date,facteur"); if (error) throw error; return data || []; },
       addOperation: async (op) => r(await sb.from("operations").insert(op)),
+      // B1 : dividendes publiés par le moteur ; lisibles seulement en formule Investisseur (RLS de dividendes_titres)
+      dividendes: async () => r(await sb.from("dividendes_titres").select("code,ex_date,paiement,montant").order("ex_date")),
       // Import d'un document de la SGI : plusieurs opérations en une seule écriture (tout ou rien)
       addOperations: async (ops) => (r(await sb.from("operations").insert(ops).select("id")) || []).map((x) => x.id),
       lireDocument: async (type, donnees) => {
@@ -590,6 +592,11 @@
         .map(([gestionnaire, distributeurs], i) => ({ gestionnaire, distributeurs, sgo_directe: true, confirme: false, pays: ["CI", "SN", "CI", "BF", "CI", "TG"][i] })),
       titresPays: async () => [],
       operations: async () => (await load()).operations.slice(),
+      dividendes: async () => {                    // démo : un dividende détaché non noté et deux annoncés sur les titres détenus
+        const L = replay(S.ops).positions.filter((p) => p.quantite > 0 && /^[A-Z]{4}$/.test(p.code)).slice(0, 3), j = (n) => addDays(today(), n);
+        return L.map((p, k) => k === 0 ? { code: p.code, ex_date: j(-40), paiement: j(-33), montant: 650 }
+          : { code: p.code, ex_date: j(20 + 15 * k), paiement: j(27 + 15 * k), montant: 300 + 120 * k });
+      },
       addOperation: async (op) => {
         const d = await load();
         d.operations.push({ ...op, id: nextId++ });
@@ -1820,6 +1827,11 @@
         ${epargne()?.solde > 0 ? `<p class="small chemin-coffre">En plus, <b>${F(epargne().solde)}</b> attendent dans votre coffre (pas encore envoyés). <a href="#portefeuille" data-pfo-lien="epargne">Mon coffre</a></p>` : ""}
         <button class="btn small" id="gain-aide">Comprendre mon gain</button>
       </div>`;
+    // B1 : calendrier des dividendes (Investisseur) ; les autres formules voient ce qu'elles gagneraient
+    if (S.ops.some((o) => o.type === "ACHAT")) h += acces(2)
+      ? `<button type="button" class="card div-carte" data-dividendes><span class="dc-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+          <span class="dc-t"><b>Mes dividendes</b><span>À enregistrer, à venir et reçus cette année</span></span><span aria-hidden="true">›</span></button>`
+      : `<div class="card div-carte-v"><h2>Mes dividendes</h2>${verrou(2, "Le calendrier de vos dividendes : à recevoir, à venir et reçus")}</div>`;
     // Ajouter une opération : l'import d'un avis ou d'un relevé est l'action principale, la saisie l'alternative
     h += `<div class="card ajout-op" aria-labelledby="h-ajout"><h2 id="h-ajout">Ajouter une opération</h2>
         <button type="button" class="ajout-import af-import" data-import=""><span class="ai-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14h6M9 17h4"/></svg></span>
@@ -3843,6 +3855,77 @@
     if (location.hash === "#profil") window.dispatchEvent(new Event("brvm:maj")); else location.hash = "profil";
     setTimeout(() => { const d = $('#v-profil details[data-rub="abo"]'); if (d) { d.open = true; d.scrollIntoView({ block: "start", behavior: "smooth" }); } }, 400);
   }
+  // ---------------------------------------------------------------- B1 : calendrier des dividendes (maquette validée le 15/12/2026)
+  // Même règle que le moteur (portfolio.dividend_issues) : un dividende détaché pendant que l'on détenait le titre, sans
+  // DIVIDENDE noté entre 30 jours avant le détachement et 150 jours après le paiement, est « à enregistrer ».
+  // Montants nets publiés par la BRVM, par action réelle (les quantités du journal sont ramenées à la date de détachement).
+  function qteAu(code, date) {
+    const apres = (S.fract || []).filter((x) => x.ticker === code && String(x.date) > String(date)).reduce((a, x) => a * +x.facteur, 1);
+    const q = S.ops.filter((o) => o.ticker === code && String(o.date) < String(date) && (o.type === "ACHAT" || o.type === "VENTE"))
+      .reduce((a, o) => a + (o.type === "ACHAT" ? 1 : -1) * (+o.quantite || 0), 0);
+    return Math.max(0, Math.round((q / apres) * 1e6) / 1e6);
+  }
+  function calendrierDividendes(divs) {
+    const auj = today(), debut = S.ops.reduce((m, o) => (!m || o.date < m ? o.date : m), null), an = auj.slice(0, 4);
+    const aEnr = [], aVenir = [];
+    for (const d of divs || []) {
+      const pay = d.paiement || addDays(d.ex_date, 5), q = qteAu(d.code, d.ex_date);
+      if (d.ex_date > auj) { const qn = qteAu(d.code, addDays(auj, 1)); if (qn > 0) aVenir.push({ ...d, q: qn, total: Math.round(qn * d.montant) }); continue; }
+      if (pay > auj || !debut || d.ex_date <= debut || q <= 0) continue;
+      const deja = S.ops.some((o) => o.type === "DIVIDENDE" && o.ticker === d.code && o.date >= addDays(d.ex_date, -30) && o.date <= addDays(pay, 150));
+      if (!deja) aEnr.push({ ...d, paiement: pay, q, total: Math.round(q * d.montant) });
+    }
+    const recus = S.ops.filter((o) => o.type === "DIVIDENDE" && String(o.date).startsWith(an) && +o.montant > 0).sort((a, b) => (a.date < b.date ? 1 : -1));
+    return { aEnr, aVenir, recus, an, totalRecus: recus.reduce((a, o) => a + (+o.montant || 0), 0), totalVenir: aVenir.reduce((a, x) => a + x.total, 0) };
+  }
+  async function ouvrirDividendes() {
+    let d = $("#dlg-div");
+    if (!d) {
+      document.body.insertAdjacentHTML("beforeend", `<dialog id="dlg-div" class="div-dlg" aria-labelledby="div-t"><div class="div-c">
+        <div class="div-h"><h2 id="div-t">Mes dividendes</h2><button type="button" class="btn small" data-div-fermer>Fermer</button></div><div class="div-corps" aria-live="polite"></div></div></dialog>`);
+      d = $("#dlg-div");
+      d.addEventListener("click", async (ev) => {
+        const b = ev.target.closest("button"); if (!b) return;
+        if (b.hasAttribute("data-div-fermer")) return d.close();
+        if (b.dataset.divEnr) { const x = JSON.parse(b.dataset.divEnr); d.close(); return openOp({ type: "DIVIDENDE", ticker: x.code, montant: x.total }); }
+        if (b.dataset.divNon) {
+          const x = JSON.parse(b.dataset.divNon);
+          if (!confirm(`Noter que vous n'avez pas reçu le dividende ${x.code} détaché le ${D(x.ex_date)} ? Il ne sera plus proposé.`)) return;
+          b.disabled = true;
+          try { await api.addOperation({ date: x.paiement, type: "DIVIDENDE", ticker: x.code, quantite: null, prix: null, frais: null, montant: 0, note: `non reçu ex ${x.ex_date}` });
+                S.ops = await api.operations(S.user?.id); render(); toast("C'est noté : ce dividende n'est plus proposé."); remplir(); }
+          catch (e) { b.disabled = false; toast("Impossible : " + (e.message || e)); }
+        }
+      });
+    }
+    const corps = $(".div-corps", d);
+    const remplir = () => {
+      const c = calendrierDividendes(S.divs), nom = (code) => `${esc(code)}${S.names.get(code) ? ` · ${esc(S.names.get(code))}` : ""}`;
+      const mois = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { month: "short" });
+      corps.innerHTML = `<div class="div-resume"><div><span>Reçus en ${c.an}</span><b class="num">${F(c.totalRecus)}</b></div><div><span>Annoncés à venir</span><b class="num">${F(c.totalVenir)}</b></div></div>
+        ${c.aEnr.map((x) => `<section class="card div-enr"><h3>À enregistrer</h3><p class="small muted">Détaché pendant que vous déteniez le titre, mais absent de votre journal : votre trésorerie est sous-estimée.</p>
+          <div class="div-l"><b>${nom(x.code)}</b><b class="num">${F(x.total)}</b></div>
+          <p class="small muted">${N(x.q)} titres × ${F(x.montant)} net · détaché le ${D(x.ex_date)}, payé le ${D(x.paiement)}</p>
+          <div class="div-b"><button type="button" class="btn primary" data-div-enr='${esc(JSON.stringify({ code: x.code, total: x.total }))}'>Enregistrer</button>
+            <button type="button" class="btn" data-div-non='${esc(JSON.stringify({ code: x.code, ex_date: x.ex_date, paiement: x.paiement }))}'>Je ne l'ai pas reçu</button></div></section>`).join("")}
+        <section class="card"><h3>À venir</h3>${c.aVenir.length ? `<ul class="div-venir">${c.aVenir.map((x) => `<li><span class="div-date"><b>${x.ex_date.slice(8)}</b>${mois(x.ex_date)}</span>
+            <span class="div-m"><b>${nom(x.code)}</b><span class="small muted">${N(x.q)} titres × ${F(x.montant)} net${x.paiement ? ` · payé vers le ${D(x.paiement)}` : ""}</span></span><b class="num">${F(x.total)}</b></li>`).join("")}</ul>
+          <p class="small muted">Date de détachement : gardez vos titres jusqu'à la veille pour toucher le dividende. Seuls les dividendes annoncés par la BRVM sont listés.</p>`
+          : `<p class="small muted">Aucun dividende annoncé pour le moment sur les titres que vous détenez.</p>`}</section>
+        <section class="card"><h3>Reçus en ${c.an}</h3>${c.recus.length ? `<ul class="div-recus">${c.recus.map((o) => `<li><span>${esc(o.ticker || "")} · ${D(o.date)}</span><b class="num">${F(+o.montant)}</b></li>`).join("")}</ul>`
+          : `<p class="small muted">Aucun dividende noté cette année.</p>`}</section>
+        <p class="small muted">Montants nets publiés par la BRVM.</p>`;
+    };
+    if (!d.open) d.showModal();
+    if (S.divs === undefined) {
+      corps.innerHTML = `<p class="muted">Chargement…</p>`;
+      try { S.divs = (await api.dividendes()) || []; }
+      catch (e) { corps.innerHTML = `<p class="small muted">Le calendrier des dividendes n'est pas encore disponible.</p>`; return; }
+    }
+    remplir();
+  }
+  document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-dividendes]")) ouvrirDividendes(); });
+
   function exporterJournal() {
     const cols = ["date", "type", "ticker", "quantite", "prix", "frais", "montant", "note"];
     const cel = (v) => { const t = v == null ? "" : String(v); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
