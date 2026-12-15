@@ -105,6 +105,8 @@ const sfx = {
   // itération 51 : deux notes douces quand la carte « Objectif » apparaît, un « tic » qui monte à chaque pastille posée
   goalCard: () => { if (!FX || !FX.GCARD || finRun) return; const s = FX.GCARD.sound; s.open.forEach(([f, d, at]) => tone(f, d, 'sine', s.vol, at)); },
   goalCardLand: (f) => { if (!FX || !FX.GCARD || !(f > 0) || finRun) return; const s = FX.GCARD.sound; tone(f, s.landDur, 'sine', s.landVol); },
+  // itération 52 : une note douce par étoile atteinte (si bémol, ré, fa), la 3e ajoute l'octave
+  star: (pl) => { if (!FX || !FX.STARS || !pl || !Array.isArray(pl.notes) || (finRun && finSkip)) return; pl.notes.forEach(([f, d, at, v]) => tone(f, d, 'sine', v, at)); buzz(15); },
   goalDone: () => { if (!FX || !FX.COLLECT || finRun) return; const x = FX.COLLECT.done; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(18); },
   // itération 43 : souffle qui file le long du trait du billet ; deux notes cristallines pour les rayons du cauri d'or
   beam: (bm) => {
@@ -814,7 +816,7 @@ function startLevel(n, introAt) { // itération 41 : introAt = délai avant l'en
   const t = document.createElement('span'); t.textContent = 'Niveau ' + n + ' · ' + (L.last ? 'Grande étape' : L.label);
   const sm = document.createElement('small'); sm.textContent = L.world + ' · ' + L.sub + ' · plateau ' + (L.shape && L.shape !== 'carré' ? L.shape + ' ' : '') + L.rows + ' × ' + L.cols;
   $('gLabel').append(t, sm);
-  goalsReset(); buildBoard(); renderHud(); // itération 42
+  goalsReset(); starsReset(); buildBoard(); renderHud(); // itérations 42 et 52
   const spg = L.goals.find((x) => x.kind === 'special');
   const HOW = { billet: '4 pareilles alignées font un billet', bimbim: 'un L ou un T fait venir Bim Bim', cauri: '5 pareilles alignées font un cauri d’or', or: '4 pareilles en carré font des pièces d’or' };
   say(guide ? L.tutorial.text : spg ? 'Défi : ' + goalText(L, spg).toLowerCase() + '. Rappel : ' + HOW[spg.sp] + '.' : L.tip);
@@ -1129,9 +1131,7 @@ function renderHud() {
   }).join('');
   goalsCelebrate(); // itération 42
   $('gScore').textContent = G.score.toLocaleString('fr-FR');
-  const max = L.stars[2] * 1.1;
-  $('gSBar').style.width = Math.min(100, G.score / max * 100) + '%';
-  [1, 2, 3].forEach((k) => { const s = $('st' + k); s.style.left = (L.stars[k - 1] / max * 100) + '%'; s.classList.toggle('on', G.score >= L.stars[k - 1]); });
+  starsSync(G.score); // itération 52 : jauge, étoiles et leur éclat
   for (let r = 0; r < L.rows; r++) for (let c = 0; c < L.cols; c++) { const d = $('cell' + r + '_' + c); if (d) d.classList.toggle('sand', G.sand[r][c] > 0); }
   syncLocks([]);
 }
@@ -1510,7 +1510,51 @@ function collectFly(st) {
     setTimeout(end, f.delay + f.dur + 400); // filet de sécurité (onglet en arrière-plan)
   });
 }
-function renderHudLight(st) { $('gScore').textContent = st.score.toLocaleString('fr-FR'); }
+function renderHudLight(st) { $('gScore').textContent = st.score.toLocaleString('fr-FR'); starsSync(st.score); } // itération 52 : la jauge monte à chaque cascade
+// ---------- itération 52 : étoiles de la barre de score qui s'allument ----------
+// Veille : Candy Crush fait monter la jauge pendant les cascades ; chaque étoile atteinte grossit, brille, lance des
+// éclats et joue une note qui monte d'une étoile à l'autre. Une étoile ne s'allume qu'une fois par partie (starLit).
+// Sécurité : éclats créés par createElement, angles et distances lus dans le plan (nombres vérifiés), plafond d'éléments.
+let starLit = 0, starT = [];
+function starsReset() {
+  starLit = 0; starT.forEach((x) => clearTimeout(x)); starT = [];
+  const w = $('gSBarW'); if (w) { w.classList.remove('shine'); w.querySelectorAll('.stspk').forEach((e) => e.remove()); }
+  [1, 2, 3].forEach((k) => { const s = $('st' + k); if (s) s.classList.remove('pop'); });
+}
+function starsSync(score) {
+  if (!G || !L) return;
+  const th = L.stars, max = th[2] * 1.1;
+  const n = FX && FX.starCount ? FX.starCount(score, th) : th.filter((v) => score >= v).length;
+  $('gSBar').style.width = (FX && FX.meterPct ? FX.meterPct(score, th) : Math.min(100, score / max * 100)) + '%';
+  [1, 2, 3].forEach((k) => { const s = $('st' + k); s.style.left = (th[k - 1] / max * 100) + '%'; s.classList.toggle('on', k <= n); });
+  const w = $('gSBarW'); if (w) w.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile') + ' sur 3');
+  if (n > starLit && FX && FX.starsNew) FX.starsNew(starLit, n).forEach((k, i) => starPop(k, i));
+  starLit = Math.max(starLit, n);
+}
+function starPop(k, i) {
+  const pl = FX && FX.starPlan ? FX.starPlan(k, i) : null; if (!pl) return;
+  starT.push(setTimeout(() => {
+    const s = $('st' + k), w = $('gSBarW'); if (!s || !w || !G) return;
+    if (finRun && finSkip) return; // fête de fin passée d'un toucher : rien
+    sfx.star(pl);
+    if (RM()) return; // animations réduites : le son seulement
+    s.classList.remove('pop'); w.classList.remove('shine'); void s.offsetWidth; s.classList.add('pop'); w.classList.add('shine');
+    starT.push(setTimeout(() => { s.classList.remove('pop'); w.classList.remove('shine'); }, pl.total + 60));
+    if (typeof w.animate !== 'function' || w.querySelectorAll('.stspk').length > FX.STARS.max) return;
+    const num = (v) => typeof v === 'number' && isFinite(v);
+    pl.sparks.forEach((p) => {
+      if (![p.a, p.d, p.delay, p.dur].every(num)) return;
+      const d = document.createElement('i'); d.className = 'stspk'; d.setAttribute('aria-hidden', 'true');
+      d.style.left = s.style.left; w.appendChild(d);
+      const x = Math.round(Math.cos(p.a * Math.PI / 180) * p.d * 10) / 10, y = Math.round(Math.sin(p.a * Math.PI / 180) * p.d * 10) / 10;
+      try {
+        d.animate([{ transform: 'translate(0,0) scale(.6)', opacity: 1 }, { transform: 'translate(' + Math.round(x * 7) / 10 + 'px,' + Math.round(y * 7) / 10 + 'px) scale(1.1)', opacity: 1, offset: 0.5 },
+          { transform: 'translate(' + x + 'px,' + y + 'px) scale(.3)', opacity: 0 }], { duration: p.dur, delay: p.delay, easing: 'ease-out', fill: 'both' });
+      } catch (e) {}
+      setTimeout(() => d.remove(), p.delay + p.dur + 60);
+    });
+  }, pl.delay));
+}
 // ---------- itération 43 : rayons des pièces spéciales ----------
 function beamFx(bm) {
   const b = $('board'); if (!b || !bm || !bm.count || RM() || (finRun && finSkip) || typeof b.animate !== 'function') return;

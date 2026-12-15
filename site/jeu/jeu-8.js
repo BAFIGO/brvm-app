@@ -8,6 +8,7 @@
  *  fête de fin « Pluie de billets » (itération 49, 0.47.0).
  *  transition carte → niveau plus courte (itération 50, 0.48.0).
  *  carte « Objectif » à l'ouverture du niveau (itération 51, 0.49.0).
+ *  étoiles de la barre de score qui s'allument (itération 52, 0.50.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -523,8 +524,59 @@
     return p;
   }
   /* } objectif51 */
+  /* etoile52 { */
+  // itération 52 (0.50.0) : étoiles de la barre de score (Candy Crush, Royal Match : la jauge monte pendant les
+  // cascades et chaque étoile atteinte s'allume avec un éclat et une note qui monte d'une étoile à l'autre).
+  // Durées en ms : pop (l'étoile grossit puis revient), stagger (écart si plusieurs étoiles d'un coup), shine (la
+  // jauge brille), sparkDur (vol d'un éclat). Notes : accord de si bémol majeur (une note par étoile, plus une quinte
+  // douce ; la 3e étoile ajoute l'octave). Volumes ≤ 0,03 : un son doux.
+  var STARS = {
+    pop: 560, stagger: 150, shine: 700, sparks: [8, 8, 12], dist: [16, 26], sparkDur: 520, sparkGap: 30, max: 36, span: 1.1,
+    notes: [932.33, 1174.66, 1396.91], top: 1864.66, dur: 0.26, vol: 0.03, fifth: 1.5, fifthVol: 0.01, fifthAt: 0.04, topAt: 0.12, topVol: 0.016
+  };
+  function okSeuils(th) {
+    if (!Array.isArray(th) || th.length !== 3) return false;
+    for (var i = 0; i < 3; i++) if (typeof th[i] !== 'number' || !isFinite(th[i]) || th[i] <= 0 || (i && th[i] < th[i - 1])) return false;
+    return true;
+  }
+  function okScore(s) { return typeof s === 'number' && isFinite(s) && s >= 0; }
+  /** starCount(score, [s1, s2, s3]) → nombre d'étoiles atteintes (0..3) ; entrée invalide → 0. */
+  function starCount(score, th) {
+    if (!okScore(score) || !okSeuils(th)) return 0;
+    var n = 0; for (var i = 0; i < 3; i++) if (score >= th[i]) n++;
+    return n;
+  }
+  /** meterPct(score, seuils) → largeur de la jauge en % (0..100, au dixième) ; la 3e étoile est à 1 / STARS.span. */
+  function meterPct(score, th) {
+    if (!okScore(score) || !okSeuils(th)) return 0;
+    return Math.min(100, Math.round(score / (th[2] * STARS.span) * 1000) / 10);
+  }
+  /** starsNew(avant, après) → étoiles à allumer, dans l'ordre (ex. 0, 2 → [1, 2]) ; entrées 0..3 entières sinon []. */
+  function starsNew(a, b) {
+    if (!okInt(a) || !okInt(b) || a < 0 || b > 3 || b <= a) return [];
+    var out = []; for (var k = a + 1; k <= b; k++) out.push(k);
+    return out;
+  }
+  /** starPlan(k, i) → { k, delay, pop, shine, notes: [[f, durée s, à s, volume]], sparks: [{ a, d, delay, dur }], total }
+   *  k = étoile 1..3 ; i = rang parmi les étoiles allumées par la même cascade (0..2) ; k invalide → null. */
+  function starPlan(k, i) {
+    if (!okInt(k) || k < 1 || k > 3) return null;
+    i = okInt(i) && i >= 0 && i <= 2 ? i : 0;
+    var f = STARS.notes[k - 1], r2 = function (x) { return Math.round(x * 100) / 100; };
+    var p = { k: k, delay: i * STARS.stagger, pop: STARS.pop, shine: STARS.shine, notes: [], sparks: [], total: 0 };
+    p.notes.push([f, STARS.dur, 0, STARS.vol]);
+    p.notes.push([r2(f * STARS.fifth), STARS.dur * 0.8, STARS.fifthAt, STARS.fifthVol]);
+    if (k === 3) p.notes.push([STARS.top, STARS.dur * 1.4, STARS.topAt, STARS.topVol]);
+    var n = STARS.sparks[k - 1];
+    for (var j = 0; j < n; j++) {
+      p.sparks.push({ a: Math.round(j * 360 / n + k * 15) % 360, d: STARS.dist[j % 2], delay: (j % 2) * STARS.sparkGap, dur: STARS.sparkDur });
+    }
+    p.total = Math.max(p.pop, p.shine, STARS.sparkGap + STARS.sparkDur);
+    return p;
+  }
+  /* } etoile52 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, VERSION: '0.49.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, VERSION: '0.50.0' };
 });

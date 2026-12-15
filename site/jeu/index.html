@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.49.0">
+<meta name="bim-crash-version" content="0.50.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -98,6 +98,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .sbar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px;background:linear-gradient(90deg,var(--gold),#FFE27A);transition:width .4s}
 .sbar s{position:absolute;top:-5px;width:20px;height:20px;margin-left:-10px;text-decoration:none;font-size:16px;line-height:20px;text-align:center;color:rgba(255,255,255,.55)}
 .sbar s.on{color:var(--gold);text-shadow:0 1px 0 #7a4a00}
+.sbar s.pop{animation:stPop .56s cubic-bezier(.3,1.6,.5,1) both;z-index:2}
+@keyframes stPop{0%{transform:scale(1) rotate(0)}35%{transform:scale(1.9) rotate(-18deg);text-shadow:0 0 10px #FFE27A,0 1px 0 #7a4a00}70%{transform:scale(.9) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+.sbar.shine i{animation:sbShine .7s ease-out}
+@keyframes sbShine{0%{filter:brightness(1)}30%{filter:brightness(1.45) saturate(1.2);box-shadow:0 0 10px rgba(255,226,122,.9)}100%{filter:brightness(1)}}
+.sbar .stspk{position:absolute;top:5px;bottom:auto;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#fff 0 35%,#FFE27A 65%);box-shadow:0 0 6px 2px rgba(255,184,28,.85);z-index:3}
+@media (prefers-reduced-motion:reduce){.sbar s.pop,.sbar.shine i{animation:none}.sbar .stspk{display:none}}
 #boardWrap{flex:1;display:flex;align-items:center;justify-content:center;padding:4px 8px}
 #board{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 .cell{position:absolute;border-radius:10px}
@@ -881,7 +887,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.49.0"></script>
+<script src="jeu-1.js?v=0.50.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -919,7 +925,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
       <button type="button" class="back fsBtn" id="gFs" hidden aria-pressed="false" aria-label="Plein écran"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>
     </div>
     <div class="gbar"><div class="goals" id="gGoals"></div></div>
-    <div class="score"><span id="gScore">0</span> points<div class="sbar"><i id="gSBar"></i><s id="st1">★</s><s id="st2">★</s><s id="st3">★</s></div></div>
+    <div class="score"><span id="gScore">0</span> points<div class="sbar" id="gSBarW" role="img" aria-label="0 étoile sur 3"><i id="gSBar"></i><s id="st1">★</s><s id="st2">★</s><s id="st3">★</s></div></div>
     <div id="boardWrap"><div id="board" tabindex="0" role="application" aria-roledescription="plateau de jeu" aria-label="Plateau" aria-describedby="kbHelp"><svg id="fx"></svg></div></div>
     <p id="kbHelp" class="sr">Au clavier : les flèches déplacent le cadre, Entrée ou Espace choisit une pièce, puis une flèche l’échange avec sa voisine. Échap annule.</p>
     <p id="kbSay" class="sr" aria-live="polite"></p>
@@ -1087,13 +1093,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.49.0"></script>
-<script src="jeu-3.js?v=0.49.0"></script>
-<script src="jeu-4.js?v=0.49.0"></script>
-<script src="jeu-5.js?v=0.49.0"></script>
-<script src="jeu-6.js?v=0.49.0"></script>
-<script src="jeu-7.js?v=0.49.0"></script>
-<script src="jeu-8.js?v=0.49.0"></script>
-<script src="jeu-9.js?v=0.49.0"></script>
+<script src="jeu-2.js?v=0.50.0"></script>
+<script src="jeu-3.js?v=0.50.0"></script>
+<script src="jeu-4.js?v=0.50.0"></script>
+<script src="jeu-5.js?v=0.50.0"></script>
+<script src="jeu-6.js?v=0.50.0"></script>
+<script src="jeu-7.js?v=0.50.0"></script>
+<script src="jeu-8.js?v=0.50.0"></script>
+<script src="jeu-9.js?v=0.50.0"></script>
 </body>
 </html>
