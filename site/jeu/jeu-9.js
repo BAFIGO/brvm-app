@@ -103,6 +103,15 @@ const sfx = {
   // itération 42 : « tic » doux à l'arrivée d'une pièce sur l'objectif, accord de trois notes quand il est atteint
   goalTick: (f) => { if (!FX || !FX.COLLECT || !(f > 0) || finRun) return; const x = FX.COLLECT.tick; tone(f, x.dur, 'sine', x.vol); },
   goalDone: () => { if (!FX || !FX.COLLECT || finRun) return; const x = FX.COLLECT.done; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(18); },
+  // itération 43 : souffle qui file le long du trait du billet ; deux notes cristallines pour les rayons du cauri d'or
+  beam: (bm) => {
+    if (!FX || !FX.BEAM || !bm || !bm.count || finRun) return;
+    const s = FX.BEAM.sound;
+    if (bm.lines.length) hiss(s.sweep[0], s.sweep[1], s.sweep[2], s.vol, 0);
+    if (bm.rays.length) s.ray.forEach(([f, d, at]) => tone(f, d, 'sine', s.rayVol, at));
+  },
+  // itération 43 : derniers coups, deux notes douces qui descendent
+  low: () => { if (!FX || !FX.LOW || finRun) return; const x = FX.LOW; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(20); },
   spec: (k) => {
     const x = FX && FX.special(k); if (!x) { sfx.special(); return; }
     x.notes.forEach(([f, d, at]) => tone(f, d, x.wave, x.wave === 'square' ? 0.04 : 0.07, at));
@@ -1214,6 +1223,7 @@ async function attempt(a, b) {
   }
   if (ea && eb) { pos(ea, b[0], b[1]); pos(eb, a[0], a[1]); await wait(200); }
   goalLeft = goalsTruth(); if (!goalShown) goalShown = goalLeft.slice(); // itération 42
+  const mv0 = G.moves; // itération 43
   const res = core.play(G, a, b);
   for (const st of res.steps) await animateStep(st);
   renderHud();
@@ -1221,6 +1231,7 @@ async function attempt(a, b) {
   if (G.status === 'won') return endLevel(true);
   if (G.status === 'lost') return endLevel(false);
   if (wasGuide) say('Bravo ! À toi de jouer maintenant. ' + L.tip);
+  else if (FX && FX.lowMoves) lowAlert(FX.lowMoves(mv0, G.moves)); // itération 43 : « Plus que 5 coups ! »
   armIdle();
 }
 function sameMove(m, a, b) {
@@ -1301,6 +1312,7 @@ async function animateStep(st) {
     await wait(380); fx.innerHTML = '';
   }
   if (st.flights && st.flights.length) await flyCoins(st.flights);
+  if (FX && FX.beams && !finRun && !RM() && G) beamFx(FX.beams(st.removed, G.mask)); // itération 43 : traits du billet, rayons du cauri d'or
   st.removed.forEach((p) => { const e = els[p.id]; if (e) e.classList.add('pop'); });
   const fp = FX ? FX.plan(st.removed, L.pieces, st.combo) : null; // itération 39 : son et éclats selon la matière
   sfx.nature(fp, st.combo); if (fp) sparks(fp.sparks);
@@ -1408,6 +1420,47 @@ function collectFly(st) {
   });
 }
 function renderHudLight(st) { $('gScore').textContent = st.score.toLocaleString('fr-FR'); }
+// ---------- itération 43 : rayons des pièces spéciales ----------
+function beamFx(bm) {
+  const b = $('board'); if (!b || !bm || !bm.count || RM() || finRun || typeof b.animate !== 'function') return;
+  if (b.querySelectorAll('.beam,.ray').length > 40) return; // plafond d'éléments vivants
+  const px = (v) => Math.round(v * 10) / 10 + 'px', num = (v) => typeof v === 'number' && isFinite(v);
+  const go = (d, kf, l) => {
+    b.appendChild(d);
+    try { d.animate(kf, { duration: l.dur, delay: l.delay, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }); } catch (e) {}
+    setTimeout(() => d.remove(), l.delay + l.dur + 80);
+  };
+  bm.lines.forEach((l) => {
+    if (![l.r, l.c, l.a, l.b, l.delay, l.dur].every(num)) return;
+    const h = l.k === 'h', th = cs * FX.BEAM.thick, len = (l.b - l.a + 1) * cs, o = ((h ? l.c : l.r) - l.a + 0.5) * cs;
+    const d = document.createElement('i'); d.className = 'beam ' + (h ? 'bh' : 'bv'); d.setAttribute('aria-hidden', 'true');
+    d.style.left = px(h ? l.a * cs : (l.c + 0.5) * cs - th / 2); d.style.top = px(h ? (l.r + 0.5) * cs - th / 2 : l.a * cs);
+    d.style.width = px(h ? len : th); d.style.height = px(h ? th : len);
+    d.style.transformOrigin = h ? px(o) + ' 50%' : '50% ' + px(o);
+    const s0 = h ? 'scale(0,1)' : 'scale(1,0)', s2 = h ? 'scale(1,0.15)' : 'scale(0.15,1)';
+    go(d, [{ transform: s0, opacity: 1 }, { transform: 'scale(1,1)', opacity: 1, offset: 0.55 }, { transform: s2, opacity: 0 }], l);
+  });
+  bm.rays.forEach((l) => {
+    if (!Array.isArray(l.from) || !Array.isArray(l.to) || ![l.from[0], l.from[1], l.to[0], l.to[1], l.delay, l.dur].every(num)) return;
+    const x0 = (l.from[1] + 0.5) * cs, y0 = (l.from[0] + 0.5) * cs, dx = (l.to[1] - l.from[1]) * cs, dy = (l.to[0] - l.from[0]) * cs;
+    const len = Math.sqrt(dx * dx + dy * dy), ang = Math.round(Math.atan2(dy, dx) * 1800 / Math.PI) / 10;
+    const d = document.createElement('i'); d.className = 'ray'; d.setAttribute('aria-hidden', 'true');
+    d.style.left = px(x0); d.style.top = px(y0); d.style.width = px(len);
+    const R0 = 'rotate(' + ang + 'deg) ';
+    go(d, [{ transform: R0 + 'scaleX(0)', opacity: 1 }, { transform: R0 + 'scaleX(1)', opacity: 1, offset: 0.5 }, { transform: R0 + 'scaleX(1)', opacity: 0 }], l);
+  });
+  sfx.beam(bm);
+}
+// ---------- itération 43 : alerte des derniers coups ----------
+let lowT = 0;
+function lowAlert(n) {
+  if (!n || !G || G.status !== 'play') return;
+  banner(n === 1 ? 'Dernier coup !' : 'Plus que ' + n + ' coups !');
+  say(n === 1 ? 'Dernier coup : choisis-le bien !' : 'Plus que ' + n + ' coups : vise ton objectif !');
+  const mv = $('gMoves'); mv.classList.remove('alert'); void mv.offsetWidth; mv.classList.add('alert');
+  clearTimeout(lowT); lowT = setTimeout(() => mv.classList.remove('alert'), FX.LOW.pulse);
+  sfx.low();
+}
 // itération 26 : les pièces d'or s'envolent en arc vers leur cible (CSS seulement, image du jeu)
 async function flyCoins(list) {
   sfx.spec('piecesOr'); if (!finRun) say('Les pièces d’or s’envolent vers ton objectif !');

@@ -1,7 +1,8 @@
 
 /*
  * Bim Bim Crash — effets de matière (itération 39, 0.39.0), chute progressive (itération 40, 0.40.0),
- *  entrée en scène et mélange animé (itération 41, 0.41.0), collecte vers l'objectif (itération 42, 0.42.0).
+ *  entrée en scène et mélange animé (itération 41, 0.41.0), collecte vers l'objectif (itération 42, 0.42.0),
+ *  rayons des pièces spéciales et alerte des derniers coups (itération 43, 0.43.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -223,7 +224,53 @@
     out.flights.forEach(function (f) { if (!f.silent) { out.count++; out.total = Math.max(out.total, f.delay + f.dur); } });
     return out;
   }
+  // itération 43 : rayons des pièces spéciales (Candy Crush : le bonbon rayé lance un trait le long de sa ligne,
+  // la bombe de couleur lance des rayons). removed = pièces parties pendant une étape ({ r, c, sp }) ; mask = cases
+  // ouvertes du plateau (G.mask : lignes de booléens, ou chaînes '1'/'0'). Un billet parti donne un trait qui va du
+  // billet jusqu'aux bords ouverts de sa ligne (billetH) ou de sa colonne (billetV) ; un cauri d'or parti donne des
+  // rayons vers les autres pièces parties (les plus proches d'abord). Tout est borné ; entrées invalides ignorées.
+  var BEAM = { dur: 340, stagger: 70, max: 6, thick: 0.42,
+    ray: { max: 24, stagger: 12, maxDelay: 200, dur: 420 },
+    sound: { sweep: [2200, 600, 0.24], vol: 0.05, ray: [[1318.51, 0.2, 0], [1567.98, 0.24, 0.06]], rayVol: 0.035 } };
+  function openAt(mask, r, c) { var row = mask[r]; return !!(row && (typeof row === 'string' ? row.charAt(c) === '1' : row[c] === true || row[c] === 1)); }
+  function beams(removed, mask) {
+    var out = { lines: [], rays: [], count: 0, total: 0 };
+    if (!Array.isArray(removed) || !Array.isArray(mask) || !mask.length || mask.length > 64) return out;
+    var rows = mask.length, cols = 0;
+    mask.forEach(function (m) { if (m && (typeof m === 'string' || Array.isArray(m)) && m.length > cols) cols = Math.min(64, m.length); });
+    var list = removed.filter(function (p) { return p && okInt(p.r) && okInt(p.c) && p.r >= 0 && p.c >= 0 && p.r < rows && p.c < cols; });
+    list.forEach(function (p) {
+      if (out.lines.length >= BEAM.max || (p.sp !== 'billetH' && p.sp !== 'billetV')) return;
+      var h = p.sp === 'billetH', n = h ? cols : rows, a = -1, b = -1, o = h ? p.c : p.r;
+      for (var i = 0; i < n; i++) if (h ? openAt(mask, p.r, i) : openAt(mask, i, p.c)) { if (a < 0) a = i; b = i; }
+      if (a < 0) return;
+      if (o < a) a = o; if (o > b) b = o;
+      out.lines.push({ k: h ? 'h' : 'v', r: p.r, c: p.c, a: a, b: b, delay: out.lines.length * BEAM.stagger, dur: BEAM.dur });
+    });
+    var cauri = null;
+    for (var j = 0; j < list.length; j++) if (list[j].sp === 'cauriOr') { cauri = list[j]; break; }
+    if (cauri) {
+      var d2 = function (p) { return (p.r - cauri.r) * (p.r - cauri.r) + (p.c - cauri.c) * (p.c - cauri.c); };
+      list.filter(function (p) { return d2(p) > 0; })
+        .sort(function (x, y) { return d2(x) - d2(y) || x.r - y.r || x.c - y.c; })
+        .slice(0, BEAM.ray.max)
+        .forEach(function (p, i) { out.rays.push({ from: [cauri.r, cauri.c], to: [p.r, p.c], delay: Math.min(BEAM.ray.maxDelay, i * BEAM.ray.stagger), dur: BEAM.ray.dur }); });
+    }
+    out.count = out.lines.length + out.rays.length;
+    out.lines.concat(out.rays).forEach(function (l) { if (l.delay + l.dur > out.total) out.total = l.delay + l.dur; });
+    return out;
+  }
+  // itération 43 : alerte des derniers coups (Candy Crush : « 5 moves left! »). Renvoie le nombre de coups restants
+  // quand le compteur vient de passer un seuil (5, 3, 1) en descendant, sinon 0. Après « 5 coups de plus », le
+  // compteur remonte : le seuil sera annoncé à nouveau.
+  var LOW = { at: [5, 3, 1], notes: [[880, 0.1, 0], [698.46, 0.16, 0.11]], vol: 0.04, pulse: 950 };
+  function lowMoves(prev, now) {
+    if (!okInt(prev) || !okInt(now) || now <= 0 || now >= prev) return 0;
+    for (var i = 0; i < LOW.at.length; i++) if (now <= LOW.at[i] && prev > LOW.at[i]) return now;
+    return 0;
+  }
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
-    INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan, VERSION: '0.42.0' };
+    INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, VERSION: '0.43.0' };
 });
