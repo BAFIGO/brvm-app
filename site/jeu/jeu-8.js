@@ -3,7 +3,8 @@
  * Bim Bim Crash — effets de matière (itération 39, 0.39.0), chute progressive (itération 40, 0.40.0),
  *  entrée en scène et mélange animé (itération 41, 0.41.0), collecte vers l'objectif (itération 42, 0.42.0),
  *  rayons des pièces spéciales et alerte des derniers coups (itération 43, 0.43.0),
- *  combinaisons de pièces spéciales (itération 44, 0.44.0).
+ *  combinaisons de pièces spéciales (itération 44, 0.44.0),
+ *  indice qui montre le coup (itération 45, 0.45.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -328,8 +329,95 @@
     out.total = Math.max(COMBO.ringDur, COMBO.shakeDur, out.bands.reduce(function (m, x) { return Math.max(m, x.delay + x.dur); }, 0));
     return out;
   }
+  // itération 45 : l'indice montre le coup (Candy Crush : les deux pièces se balancent l'une vers l'autre et celles
+  // qui partiront avec elles brillent ; Royal Match : deux boosters voisins sont montrés en premier, en doré).
+  // Module pur : lit une copie du plateau (core.snapshot), ne modifie rien, n'appelle pas le moteur.
+  var HINT = { nudge: 0.2, period: 1200, maxPartners: 40,
+    rank: ['grandMenage', 'coupMaitre', 'billetsPartout', 'envolDore', 'doubleBim', 'croixLarge', 'croix', 'tripleEnvol', 'envolSpecial'] };
+  function hCell(grid, r, c) { var row = grid[r]; var p = Array.isArray(row) && r >= 0 && c >= 0 && c < 64 ? row[c] : null; return p && typeof p === 'object' ? p : null; }
+  function hSp(p) { return p && typeof p.sp === 'string' && COMBO_SP.hasOwnProperty(p.sp) ? p.sp : ''; }
+  function hType(p) { return p && (typeof p.t === 'number' || typeof p.t === 'string') && hSp(p) !== 'cauriOr' ? p.t : null; }
+  function hPos(grid, p) { return Array.isArray(p) && p.length === 2 && okInt(p[0]) && okInt(p[1]) && p[0] >= 0 && p[1] >= 0 && p[0] < grid.length && p[1] < 64; }
+  // cases alignées (ligne, colonne ≥ 3) ou en carré de 4 avec la pièce arrivée en d, après l'échange a <-> b
+  function hLines(grid, a, b, d) {
+    var at2 = function (r, c) {
+      if (r === a[0] && c === a[1]) return hCell(grid, b[0], b[1]);
+      if (r === b[0] && c === b[1]) return hCell(grid, a[0], a[1]);
+      return hCell(grid, r, c);
+    };
+    var t = hType(at2(d[0], d[1])), out = [], seen = {};
+    if (t === null) return out;
+    var same = function (r, c) { return hType(at2(r, c)) === t; };
+    var add = function (q) { var k = q[0] * 64 + q[1]; if (!seen[k]) { seen[k] = 1; out.push(q); } };
+    [[0, 1], [1, 0]].forEach(function (v) {
+      var run = [[d[0], d[1]]];
+      for (var s = -1; s <= 1; s += 2) for (var k = 1; k < 64; k++) { var r = d[0] + v[0] * s * k, c = d[1] + v[1] * s * k; if (same(r, c)) run.push([r, c]); else break; }
+      if (run.length >= 3) run.forEach(add);
+    });
+    [[-1, -1], [-1, 0], [0, -1], [0, 0]].forEach(function (o) {
+      var r0 = d[0] + o[0], c0 = d[1] + o[1], sq = [[r0, c0], [r0, c0 + 1], [r0 + 1, c0], [r0 + 1, c0 + 1]];
+      if (sq.every(function (q) { return same(q[0], q[1]); })) sq.forEach(add);
+    });
+    return out;
+  }
+  /**
+   * hintPlan(grid, a, b) → { move: [a, b], mover: [r, c], dx, dy, nudge, partners: [[r, c]…], combo, say }
+   * grid : core.snapshot(g) ; a, b : coup conseillé (cases voisines). mover = la pièce qui « fait » le coup
+   * (spéciale, cauri d'or, ou celle dont l'arrivée aligne le plus) ; (dx, dy) = sens de son déplacement ;
+   * partners = pièces qui partiront avec elle (hors a et b, ≤ 40) ; combo = nom interne si deux spéciales.
+   * Entrée invalide → move null et rien à montrer.
+   */
+  function hintPlan(grid, a, b) {
+    var out = { move: null, mover: null, dx: 0, dy: 0, nudge: HINT.nudge, partners: [], combo: '', say: '' };
+    if (!Array.isArray(grid) || !grid.length || grid.length > 64 || !hPos(grid, a) || !hPos(grid, b)) return out;
+    if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) return out;
+    var pa = hCell(grid, a[0], a[1]), pb = hCell(grid, b[0], b[1]);
+    if (!pa || !pb) return out;
+    var sa = hSp(pa), sb = hSp(pb), from = a, to = b, seen = {};
+    var push = function (q) {
+      var k = q[0] * 64 + q[1];
+      if (seen[k] || (q[0] === a[0] && q[1] === a[1]) || (q[0] === b[0] && q[1] === b[1]) || out.partners.length >= HINT.maxPartners) return;
+      seen[k] = 1; out.partners.push([q[0], q[1]]);
+    };
+    out.move = [[a[0], a[1]], [b[0], b[1]]];
+    if (sa && sb) {
+      out.combo = comboKind(sa, sb); out.say = COMBO.kinds[out.combo].say;
+    } else if (sa === 'cauriOr' || sb === 'cauriOr') {
+      var o = sa === 'cauriOr' ? pb : pa, ot = hType(o);
+      if (sa !== 'cauriOr') { from = b; to = a; }
+      grid.forEach(function (row, r) { if (Array.isArray(row)) row.forEach(function (p, c) { if (c < 64 && ot !== null && hType(p) === ot) push([r, c]); }); });
+    } else if (sa || sb) {
+      if (!sa) { from = b; to = a; } // la pièce spéciale part dès qu'on la fait glisser (itération 26)
+    } else {
+      var la = hLines(grid, a, b, b), lb = hLines(grid, a, b, a); // la : pièce de a arrivée en b ; lb : l'inverse
+      if (lb.length > la.length) { from = b; to = a; }
+      la.concat(lb).forEach(push);
+    }
+    out.mover = [from[0], from[1]]; out.dx = to[1] - from[1]; out.dy = to[0] - from[0];
+    return out;
+  }
+  /**
+   * hintPick(grid, move) → le coup à montrer : la meilleure combinaison de deux spéciales voisines (hors cadenas,
+   * ordre HINT.rank, puis lecture ligne par ligne), sinon le coup du moteur (move), sinon null.
+   */
+  function hintPick(grid, move) {
+    var best = null, br = HINT.rank.length;
+    if (Array.isArray(grid) && grid.length <= 64) grid.forEach(function (row, r) {
+      if (!Array.isArray(row) || row.length > 64) return;
+      row.forEach(function (p, c) {
+        var s1 = hSp(p); if (!s1 || p.lock) return;
+        [[0, 1], [1, 0]].forEach(function (d) {
+          var q = hCell(grid, r + d[0], c + d[1]), s2 = hSp(q); if (!s2 || q.lock) return;
+          var k = HINT.rank.indexOf(comboKind(s1, s2));
+          if (k >= 0 && k < br) { br = k; best = [[r, c], [r + d[0], c + d[1]]]; }
+        });
+      });
+    });
+    if (best) return best;
+    return Array.isArray(move) && move.length === 2 && hPos(grid, move[0]) && hPos(grid, move[1]) ? move : null;
+  }
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, VERSION: '0.44.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, VERSION: '0.45.0' };
 });

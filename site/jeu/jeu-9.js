@@ -781,7 +781,7 @@ $('lvlPlay').onclick = () => {
 };
 
 // ---------- plateau ----------
-let G = null, L = null, busy = false, els = {}, cs = 48, sel = null, idleT = 0, hintM = null, extraUsed = false;
+let G = null, L = null, busy = false, els = {}, cs = 48, sel = null, idleT = 0, hintM = null, hintE = [], extraUsed = false;
 let guide = null, guided = false, serieBefore = 0;
 const BOOST_NAMES = { billetH: 'un billet', bimbim: 'Bim Bim', cauriOr: 'un cauri d’or' };
 function boostNames(list) { const n = list.map((b) => BOOST_NAMES[b]); return n.length > 1 ? n.slice(0, -1).join(', ') + ' et ' + n[n.length - 1] : n[0]; }
@@ -937,7 +937,7 @@ function newRuleIntro() {
   requestAnimationFrame(() => d.classList.add('on'));
   ruleT = setTimeout(hideNewRule, 7000);
   say('Nouveau : 4 pièces pareilles en carré font des pièces d’or. Elles s’envolent vers ce qu’il te reste à faire.');
-  if (mv) { clearTimeout(idleT); idleT = setTimeout(() => { if (!busy && G && G.status === 'play' && !hintM) { hintM = mv; mv.forEach((p) => { const e = elAt(p); e && e.classList.add('hint'); }); } }, 1500); }
+  if (mv) { clearTimeout(idleT); idleT = setTimeout(() => { if (!busy && G && G.status === 'play' && !hintM) paintHint(mv, false); }, 1500); }
   return true;
 }
 // Itération 29 : silhouette du plateau (forme, cases, sable, cadenas) sur la fiche du niveau. Dessinée élément par
@@ -1540,13 +1540,42 @@ function banner(t) {
 
 // indice automatique après 6 s sans jouer (comme les grands jeux du genre)
 function armIdle() { clearTimeout(idleT); idleT = setTimeout(() => showHint(false), 6000); }
-function clearHint() { clearTimeout(idleT); if (hintM) hintM.forEach((p) => { const e = elAt(p); e && e.classList.remove('hint'); }); hintM = null; }
+function clearHint() {
+  clearTimeout(idleT);
+  if (hintM) hintM.forEach((p) => { const e = elAt(p); e && e.classList.remove('hint'); });
+  hintE.forEach((e) => { e.classList.remove('hint', 'hn', 'or', 'hintm'); e.style.removeProperty('--hx'); e.style.removeProperty('--hy'); });
+  hintM = null; hintE = [];
+}
+// itération 45 : l'indice montre le coup. Les deux pièces se balancent l'une vers l'autre (--hx, --hy en px, calculés
+// ici à partir d'entiers vérifiés par FX.hintPlan), les pièces qui partiront brillent (.hintm), une combinaison de
+// deux spéciales est dorée (.or). pick = true : deux spéciales voisines passent avant le coup du moteur.
+function paintHint(mv, pick) {
+  if (!mv || !G) return null;
+  let m = mv, plan = null;
+  if (FX && FX.hintPlan) { const snap = core.snapshot(G); if (pick && FX.hintPick) m = FX.hintPick(snap, mv) || mv; plan = FX.hintPlan(snap, m[0], m[1]); }
+  hintM = m;
+  m.forEach((p) => { const e = elAt(p); if (e) { e.classList.add('hint'); hintE.push(e); } });
+  if (!plan || !plan.move || !plan.mover) return null;
+  const ok = (v) => v === -1 || v === 0 || v === 1, px = (v) => Math.round(v * cs * plan.nudge * 10) / 10 + 'px';
+  if (!ok(plan.dx) || !ok(plan.dy)) return plan;
+  plan.move.forEach((p) => {
+    const e = elAt(p); if (!e) return;
+    const s = p[0] === plan.mover[0] && p[1] === plan.mover[1] ? 1 : -1;
+    e.classList.add('hn'); if (plan.combo) e.classList.add('or');
+    e.style.setProperty('--hx', px(plan.dx * s)); e.style.setProperty('--hy', px(plan.dy * s));
+  });
+  plan.partners.forEach((p) => { const e = elAt(p); if (e && !e.classList.contains('hint')) { e.classList.add('hintm'); hintE.push(e); } });
+  return plan;
+}
 function showHint(asked) {
   if (!G || G.status !== 'play' || busy || introOn) return;
   if (guide) { showGuide(); return; }
   clearHint();
-  hintM = core.hint(G);
-  if (hintM) { hintM.forEach((p) => { const e = elAt(p); e && e.classList.add('hint'); }); if (asked) say('Regarde les pièces qui bougent : échange-les.'); }
+  const mv = core.hint(G);
+  if (mv) {
+    const hp = paintHint(mv, true);
+    if (hp && hp.combo) say(hp.say); else if (asked) say('Regarde les pièces qui bougent : échange-les.');
+  }
 }
 $('gHint').onclick = () => showHint(true);
 function paintToggles() { [['gSound', settings.sound], ['gVib', settings.vib]].forEach(([id, on]) => { const b = $(id); if (!b) return; b.style.opacity = on ? 1 : 0.45; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
