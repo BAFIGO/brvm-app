@@ -398,6 +398,7 @@
   // ---------------------------------------------------------------- données
   async function recharger() {
     try { cercles = await app.cercles(); charge = true; } catch (e) { charge = false; return; }   // cercles.sql pas encore installé
+    window.dispatchEvent(new CustomEvent("brvm:cercles", { detail: cercles || [] }));   // Aujourd'hui suit (tous les cercles)
     if (app.tab() === "portefeuille") carte();
   }
   // Publie sa propre régularité (série, jours du mois), seulement si l'on fait partie d'au moins un cercle
