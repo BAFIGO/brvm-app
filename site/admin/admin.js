@@ -124,8 +124,9 @@
       definirFormule: (u, f, fin, motif) => rpc("admin_definir_formule", { p_user: u, p_formule: f, p_fin: fin, p_motif: motif }),
       crediter: (u, q, pg, motif) => rpc("admin_crediter", { p_user: u, p_questions: q, p_pages: pg, p_motif: motif }),
       modifierTarif: (objet, prix, actif) => rpc("admin_modifier_tarif", { p_objet: objet, p_prix: prix, p_actif: actif }),
-      modifierQuotas: (f, q) => rpc("admin_modifier_quotas", { p_formule: f, p_questions: q.questions, p_questions_debut: q.questions_debut,
-                                                                p_approfondies: q.approfondies, p_pages: q.pages }),
+      // p_titres (A2) seulement si la colonne existe : sans la migration 20261215051500, l'ancienne signature reste appelée
+      modifierQuotas: (f, q) => rpc("admin_modifier_quotas", Object.assign({ p_formule: f, p_questions: q.questions, p_questions_debut: q.questions_debut,
+                                                                p_approfondies: q.approfondies, p_pages: q.pages }, "titres" in q ? { p_titres: q.titres } : {})),
       modererAvis: (id, dec, motif) => rpc("admin_moderer_avis", { p_id: id, p_decision: dec, p_motif: motif || null }),
       utilisateurs: (q) => rpc("admin_utilisateurs", { p_recherche: q || null }),
       portefeuille: (u, motif) => rpc("admin_portefeuille", { p_user: u, p_motif: motif }),
@@ -198,8 +199,8 @@
     const TARIFS_DEMO = [["essentiel_mois", "Essentiel · 1 mois", 1000, 1], ["essentiel_3mois", "Essentiel · 3 mois", 2700, 3], ["essentiel_an", "Essentiel · 1 an", 10000, 12],
       ["investisseur_mois", "Investisseur · 1 mois", 3000, 1], ["investisseur_an", "Investisseur · 1 an", 30000, 12],
       ["pack_questions", "Pack Bim Bim · 50 questions", 500, 0], ["pack_pages", "Pack import · 20 pages", 500, 0]].map(([objet, libelle, prix, duree_mois]) => ({ objet, libelle, prix, duree_mois, actif: true }));
-    const QUOTAS_DEMO = [{ formule: "decouverte", questions: 10, questions_debut: 20, approfondies: 0, pages: 2 },
-      { formule: "essentiel", questions: 100, questions_debut: 0, approfondies: 0, pages: 15 }, { formule: "investisseur", questions: 300, questions_debut: 0, approfondies: 20, pages: 40 }];
+    const QUOTAS_DEMO = [{ formule: "decouverte", questions: 10, questions_debut: 20, approfondies: 0, pages: 2, titres: 2 },
+      { formule: "essentiel", questions: 100, questions_debut: 0, approfondies: 0, pages: 15, titres: 5 }, { formule: "investisseur", questions: 300, questions_debut: 0, approfondies: 20, pages: 40, titres: null }];
     const AV = [
       ["a1", "Awa D.", "Dakar", 5, "Enfin une application qui m'aide à épargner chaque mois sans me perdre dans les chiffres. Le coffre m'a donné une vraie discipline.", "publie", true, 12],
       ["a2", "Koffi A.", "Abidjan", 5, "Les explications sont claires, même pour un débutant. Je comprends enfin ce que je possède chez ma SGI.", "publie", false, 20],
@@ -696,6 +697,7 @@
     try { r = await api.tarifs(); }
     catch (e) { z.innerHTML = `<p class="small muted">Tarifs non modifiables : relancez le fichier abonnements.sql (section 5). (${esc(e.message)})</p>`; return; }
     const champ = (attrs) => `<input type="number" min="0" step="1" inputmode="numeric" ${attrs} style="width:7.5em">`;
+    const avecTitres = (r.quotas || []).some((q) => "titres" in q);     // colonne ajoutée par la migration A2
     z.innerHTML = `<h3>Tarifs</h3>
       <div class="scroll-x"><table class="dtable"><thead><tr><th>Offre</th><th>Durée ou contenu</th><th class="num">Prix (F CFA TTC)</th><th>Proposée</th><th></th></tr></thead>
       <tbody>${(r.tarifs || []).map((t) => `<tr data-objet="${esc(t.objet)}"><td>${esc(t.libelle)}</td>
@@ -705,15 +707,17 @@
         <td><button class="btn small" data-tarif-ok>Enregistrer</button></td></tr>`).join("")}</tbody></table></div>
       <h3>Quotas mensuels par formule</h3>
       <div class="scroll-x"><table class="dtable"><thead><tr><th>Formule</th><th class="num">Questions à Bim Bim</th><th class="num">1re semaine</th>
-        <th class="num">Dont approfondies</th><th class="num">Pages importées</th><th></th></tr></thead>
+        <th class="num">Dont approfondies</th><th class="num">Pages importées</th>${avecTitres ? `<th class="num">Titres suivis</th>` : ""}<th></th></tr></thead>
       <tbody>${(r.quotas || []).map((q) => `<tr data-formule="${esc(q.formule)}"><td>${esc(NOMS_F[q.formule] || q.formule)}</td>
         <td class="num">${champ(`data-k="questions" value="${q.questions}" aria-label="Questions ${esc(q.formule)}"`)}</td>
         <td class="num">${champ(`data-k="questions_debut" value="${q.questions_debut}" aria-label="Questions la première semaine ${esc(q.formule)}"`)}</td>
         <td class="num">${champ(`data-k="approfondies" value="${q.approfondies}" aria-label="Questions approfondies ${esc(q.formule)}"`)}</td>
         <td class="num">${champ(`data-k="pages" value="${q.pages}" aria-label="Pages ${esc(q.formule)}"`)}</td>
+        ${avecTitres ? `<td class="num">${champ(`data-k="titres" value="${q.titres ?? ""}" placeholder="illimité" aria-label="Titres suivis ${esc(q.formule)} (vide : illimité)"`)}</td>` : ""}
         <td><button class="btn small" data-quota-ok>Enregistrer</button></td></tr>`).join("")}</tbody></table></div>
       <p class="small muted">Les changements s'affichent aussitôt sur la vitrine et dans l'application, et sont tracés dans le journal d'audit.
-        Une demande déjà envoyée garde le prix affiché au moment de l'envoi. « 1re semaine » ne s'applique qu'à Découverte (0 : désactivé).
+        Une demande déjà envoyée garde le prix affiché au moment de l'envoi. « 1re semaine » ne s'applique qu'à Découverte (0 : désactivé).${avecTitres ? `
+        « Titres suivis » : nombre de titres détenus à la fois (vide : illimité) ; au-delà, l'ajout d'un nouveau titre est refusé, les lignes existantes restent visibles.` : ""}
         Une offre décochée n'est plus proposée. Chaque question rapide coûte environ 1 à 2 F, une approfondie environ 25 F, une page importée 10 à 20 F.</p>`;
     z.querySelectorAll("[data-tarif-ok]").forEach((b) => b.addEventListener("click", async () => {
       const tr = b.closest("tr"), prix = +tr.querySelector('[data-k="prix"]').value, actif = tr.querySelector('[data-k="actif"]').checked;
@@ -726,6 +730,8 @@
       const tr = b.closest("tr"), q = {};
       for (const k of ["questions", "questions_debut", "approfondies", "pages"]) q[k] = +tr.querySelector(`[data-k="${k}"]`).value;
       if (Object.values(q).some((v) => !Number.isInteger(v) || v < 0)) return toast("Valeur invalide.");
+      const ti = tr.querySelector('[data-k="titres"]');
+      if (ti) { q.titres = ti.value.trim() === "" ? null : +ti.value; if (q.titres !== null && (!Number.isInteger(q.titres) || q.titres < 0)) return toast("Valeur invalide."); }
       b.disabled = true;
       try { await api.modifierQuotas(tr.dataset.formule, q); toast("Quotas enregistrés."); } catch (e) { toast("Impossible : " + e.message); }
       b.disabled = false;
