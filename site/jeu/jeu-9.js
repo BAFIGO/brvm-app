@@ -2434,13 +2434,90 @@ function openWorldIntro(n) {
     li.append(ic, t, sr); ol.append(li);
   });
   box.hidden = false; box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');
-  [392, 523, 659, 784].forEach((f, j) => setTimeout(() => tone(f, 0.22, 'triangle'), 550 + j * 110));
+  if (!gateShow(w.subs.length, i, W.length)) [392, 523, 659, 784].forEach((f, j) => setTimeout(() => tone(f, 0.22, 'triangle'), 550 + j * 110)); // itération 58
   buzz([20, 40, 20]);
   emit('world-intro', { world: WORLD_KEY[w.world] || '' });
   try { $('wiGo').focus({ preventScroll: true }); } catch (e) {}
 }
+// ---------- itération 58 : la porte du nouveau monde se déverrouille en plusieurs temps ----------
+// Veille : Royal Match (la porte de la zone se pose, le cadenas tremble trois fois puis saute dans un éclat de lumière,
+// la suite se dévoile élément par élément) ; Candy Crush (scène d'épisode qu'un toucher termine).
+// Le plan vient de BimCrash.effets ; « Entrer » et « Plus tard » restent utilisables pendant toute la scène.
+// Sécurité : éléments créés par createElement (rayons, éclats), aucun texte nouveau ; nombres du plan vérifiés.
+let gtT = [], gtAn = [], gtSkip = null;
+function gateStop() {
+  gtT.forEach(clearTimeout); gtT = [];
+  gtAn.forEach((a) => { try { a.cancel(); } catch (e) {} }); gtAn = [];
+  gtSkip = null;
+  const fx = $('wiFx'); if (fx) while (fx.firstChild) fx.firstChild.remove();
+}
+function gateShow(nSubs, cur, nW) {
+  gateStop();
+  const box = $('wIntro'), g = $('wiGate'), fx = $('wiFx');
+  box.classList.remove('gated', 'unlocked', 'ajar');
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const pl = !RM() && FX && FX.gatePlan ? FX.gatePlan(nSubs, cur, nW) : null;
+  const lock = g && g.querySelector('.glock'), doors = g ? g.querySelectorAll('.gdoor') : [];
+  if (!pl || !num(pl.total) || !lock || doors.length !== 2 || !fx) return false;
+  box.classList.add('gated');
+  const t0 = performance.now(), at = (ms, f) => { if (num(ms)) gtT.push(setTimeout(f, ms)); };
+  const anim = (el, kf, o) => { try { const a = el.animate(kf, o); gtAn.push(a); return a; } catch (e) { return null; } };
+  const finish = () => { gateStop(); box.classList.add('unlocked', 'ajar'); };
+  const h = g.offsetHeight; if (num(h) && h > 0) fx.style.bottom = Math.round(h * 38 / 104) + 'px'; // centre des battants
+  // 1. la porte se pose
+  anim(g, [{ opacity: 0, transform: 'translateY(-60px) scale(.85)' }, { opacity: 1, transform: 'translateY(4px) scale(1.04, .95)', offset: 0.72 }, { opacity: 1, transform: 'none' }],
+    { delay: pl.drop.at, duration: pl.drop.dur, easing: 'cubic-bezier(.3, .7, .4, 1)', fill: 'backwards' });
+  // 2. le cadenas tremble trois fois, de plus en plus fort
+  pl.knocks.forEach((s) => {
+    if (![s.at, s.dur, s.amp, s.dir].every(num)) return;
+    const a = s.amp * s.dir;
+    anim(lock, [{ transform: 'none' }, { transform: 'rotate(' + (-a) + 'deg) scale(1.08)' }, { transform: 'rotate(' + a + 'deg) scale(1.12)' }, { transform: 'rotate(' + (-a / 2) + 'deg)' }, { transform: 'none' }],
+      { delay: s.at, duration: s.dur, easing: 'ease-in-out' });
+  });
+  // 3. il saute et tombe
+  if ([pl.lock.at, pl.lock.dur].every(num)) {
+    anim(lock, [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'translateY(-8px) scale(1.25)', offset: 0.3 }, { opacity: 0, transform: 'translateY(26px) rotate(40deg) scale(.8)' }],
+      { delay: pl.lock.at, duration: pl.lock.dur, easing: 'ease-in', fill: 'forwards' });
+    at(pl.lock.at + pl.lock.dur, () => box.classList.add('unlocked'));
+  }
+  // 4. les battants s'entrouvrent sur la lumière
+  if ([pl.open.at, pl.open.dur, pl.open.scale].every(num)) {
+    doors.forEach((d) => anim(d, [{ transform: 'scaleX(1)' }, { transform: 'scaleX(' + (pl.open.scale - 0.06).toFixed(2) + ')', offset: 0.8 }, { transform: 'scaleX(' + pl.open.scale.toFixed(2) + ')' }],
+      { delay: pl.open.at, duration: pl.open.dur, easing: 'cubic-bezier(.55, 0, .3, 1)', fill: 'forwards' }));
+    at(pl.open.at, () => { box.classList.add('ajar'); buzz([20, 40, 30]); });
+  }
+  // 5. gerbe de rayons et d'éclats
+  pl.burst.rays.forEach((r) => {
+    if (![r.a, r.delay].every(num)) return;
+    const i = document.createElement('i'); i.className = 'gtRay'; fx.appendChild(i);
+    anim(i, [{ opacity: 0, transform: 'rotate(' + r.a + 'deg) scaleY(.2)' }, { opacity: 1, transform: 'rotate(' + r.a + 'deg) scaleY(1.15)', offset: 0.35 }, { opacity: 0, transform: 'rotate(' + r.a + 'deg) scaleY(1.4)' }],
+      { delay: pl.burst.at + r.delay, duration: pl.burst.dur, easing: 'ease-out', fill: 'backwards' });
+  });
+  pl.burst.sparks.forEach((s) => {
+    if (![s.a, s.d, s.delay, s.dur].every(num)) return;
+    const i = document.createElement('i'); i.className = 'gtSpk'; fx.appendChild(i);
+    const rad = s.a * Math.PI / 180, dx = Math.round(Math.sin(rad) * s.d), dy = Math.round(-Math.cos(rad) * s.d);
+    anim(i, [{ opacity: 1, transform: 'translate(0px, 0px) scale(1)' }, { opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(.3) rotate(160deg)' }],
+      { delay: pl.burst.at + s.delay, duration: s.dur, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'backwards' });
+  });
+  // 6. Bim Bim saute de joie
+  const bb = $('wiBB');
+  if (bb && [pl.hop.at, pl.hop.dur].every(num)) anim(bb, [{ transform: 'none' }, { transform: 'translateY(-16px) rotate(-6deg)', offset: 0.4 }, { transform: 'translateY(0) rotate(4deg)', offset: 0.7 }, { transform: 'none' }],
+    { delay: pl.hop.at, duration: pl.hop.dur, easing: 'ease-in-out' });
+  // 7. les sous-mondes arrivent un par un, puis les étapes du parcours
+  const subs = $('wiSubs').children, road = $('wiRoad').children;
+  pl.subs.forEach((s) => { const li = subs[s.i]; if (li && [s.at, s.dur].every(num)) anim(li, [{ opacity: 0, transform: 'translateY(18px) scale(.94)' }, { opacity: 1, transform: 'none' }], { delay: s.at, duration: s.dur, easing: 'cubic-bezier(.3, 1.4, .5, 1)', fill: 'backwards' }); });
+  pl.road.forEach((s) => { const li = road[s.i]; if (li && [s.at, s.dur].every(num)) anim(li, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: s.cur ? 'scale(1.12)' : 'none', offset: 0.7 }, { opacity: 1, transform: 'none' }], { delay: s.at, duration: s.dur, easing: 'ease-out', fill: 'backwards' }); });
+  // 8. sons doux du plan
+  pl.sounds.forEach((s) => { if ([s.f, s.at, s.d, s.v].every(num) && (s.type === 'sine' || s.type === 'triangle')) at(s.at, () => tone(s.f, s.d, s.type, s.v)); });
+  if (pl.hiss && [pl.hiss.f0, pl.hiss.f1, pl.hiss.d, pl.hiss.v, pl.hiss.at].every(num)) at(pl.hiss.at, () => hiss(pl.hiss.f0, pl.hiss.f1, pl.hiss.d, pl.hiss.v));
+  at(pl.total, finish);
+  gtSkip = () => { if (performance.now() - t0 >= pl.skipMin) finish(); };
+  return true;
+}
 function closeWorldIntro(enter) {
   const box = $('wIntro'); if (box.hidden) return;
+  gateStop(); box.classList.remove('gated', 'unlocked', 'ajar'); // itération 58
   box.hidden = true; box.classList.remove('on'); $('wiGate').innerHTML = ''; $('wiPcs').innerHTML = '';
   const n = wiN; wiN = 0;
   if (enter) { const L1 = P.level(n); wiMark(WORLD_KEY[L1.world]); wiEnter = n; goLevel(n); wiEnter = 0; } // le rideau « Nouveau monde » ne joue qu'après « Entrer »
@@ -2448,6 +2525,7 @@ function closeWorldIntro(enter) {
 }
 $('wiGo').onclick = () => closeWorldIntro(true);
 $('wiLater').onclick = () => closeWorldIntro(false);
+$('wIntro').addEventListener('pointerdown', (e) => { if (gtSkip && !(e.target.closest && e.target.closest('button'))) gtSkip(); }); // itération 58 : un toucher passe la scène
 $('wIntro').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWorldIntro(false); return; }
   if (e.key === 'Tab') { e.preventDefault(); const a = document.activeElement === $('wiGo') ? $('wiLater') : $('wiGo'); a.focus(); }

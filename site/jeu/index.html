@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.55.0">
+<meta name="bim-crash-version" content="0.56.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -433,6 +433,15 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @keyframes wiPulse{0%,100%{box-shadow:0 0 0 4px #FFC53D}50%{box-shadow:0 0 0 9px rgba(255,197,61,.35)}}
 #wIntro .wiGate .glock{transform-box:fill-box;transform-origin:50% 50%}
 #wIntro .wiGate .glow{display:none}
+/* itération 58 : la porte du nouveau monde se déverrouille */
+#wIntro .wiFx{position:absolute;left:50%;bottom:63px;width:0;height:0;pointer-events:none}
+#wIntro .wiFx .gtRay{position:absolute;left:-3px;bottom:0;width:6px;height:50px;border-radius:6px;transform-origin:50% 100%;opacity:0;background:linear-gradient(0deg,rgba(255,240,180,0),#FFE08A 55%,#fff)}
+#wIntro .wiFx .gtSpk{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:2px;background:#FFE7A3;box-shadow:0 0 6px #FFC53D;opacity:0}
+#wIntro.gated .glock,#wIntro.gated .wiBB,#wIntro.gated .wiSubs li{animation:none}
+#wIntro.unlocked .wiGate .glock{opacity:0}
+#wIntro.ajar .wiGate .gdoor{transform:scaleX(.62)}
+#wIntro.ajar .wiGate .glow{display:inline}
+@media (prefers-reduced-motion:reduce){#wIntro .wiFx{display:none}}
 /* ---------- itération 24 : fin de parcours, « Diplôme Bim Bim » (veille : écran de fin d'épisode Candy Crush, objectif « 3 étoiles partout ») ---------- */
 #jDone{position:absolute;inset:0;z-index:38;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff;text-align:center;
   padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0);
@@ -969,7 +978,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.55.0"></script>
+<script src="jeu-1.js?v=0.56.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1110,7 +1119,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
       <span class="wiK" id="wiK"></span>
       <h2 id="wiT"></h2>
       <p class="wiM" id="wiM"></p>
-      <div class="wiHero" aria-hidden="true"><div class="wiPcs" id="wiPcs"></div><div class="wiGate" id="wiGate"></div><img class="wiIco" id="wiIco" alt=""><img class="wiBB" id="wiBB" alt=""></div>
+      <div class="wiHero" aria-hidden="true"><div class="wiPcs" id="wiPcs"></div><div class="wiGate" id="wiGate"></div><div class="wiFx" id="wiFx"></div><img class="wiIco" id="wiIco" alt=""><img class="wiBB" id="wiBB" alt=""></div>
       <ul class="wiSubs" id="wiSubs" aria-label="Dans ce monde"></ul>
       <ol class="wiRoad" id="wiRoad" aria-label="Mon parcours"></ol>
       <div class="row"><button class="btn alt" id="wiLater">Plus tard</button><button class="btn amb" id="wiGo">Entrer</button></div>
@@ -1178,13 +1187,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.55.0"></script>
-<script src="jeu-3.js?v=0.55.0"></script>
-<script src="jeu-4.js?v=0.55.0"></script>
-<script src="jeu-5.js?v=0.55.0"></script>
-<script src="jeu-6.js?v=0.55.0"></script>
-<script src="jeu-7.js?v=0.55.0"></script>
-<script src="jeu-8.js?v=0.55.0"></script>
-<script src="jeu-9.js?v=0.55.0"></script>
+<script src="jeu-2.js?v=0.56.0"></script>
+<script src="jeu-3.js?v=0.56.0"></script>
+<script src="jeu-4.js?v=0.56.0"></script>
+<script src="jeu-5.js?v=0.56.0"></script>
+<script src="jeu-6.js?v=0.56.0"></script>
+<script src="jeu-7.js?v=0.56.0"></script>
+<script src="jeu-8.js?v=0.56.0"></script>
+<script src="jeu-9.js?v=0.56.0"></script>
 </body>
 </html>

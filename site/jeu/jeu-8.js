@@ -14,6 +14,7 @@
  *  écran d'échec : l'objectif le plus proche mis en avant, compteur qui descend (itération 55, 0.53.0).
  *  sous-monde terminé : le coffre tombe, tremble, s'ouvre, les récompenses sortent une à une (itération 56, 0.54.0).
  *  fiche du niveau : la silhouette du plateau se remplit, les objectifs comptent jusqu'à leur nombre (itération 57, 0.55.0).
+ *  nouveau monde : la porte se déverrouille, s'entrouvre, les sous-mondes arrivent un par un (itération 58, 0.56.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -851,8 +852,70 @@
     return p;
   }
   /* } fiche57 */
+  /* porte58 { */
+  // itération 58 (0.56.0) : la porte du nouveau monde se déverrouille en plusieurs temps (Royal Match : la porte se pose,
+  // le cadenas tremble trois fois puis saute dans un éclat de lumière ; Candy Crush : la scène se dévoile élément par
+  // élément, un toucher la termine). Durées en ms. Sons doux : jamais au-dessus de 0,04 (les 4 notes d'avant : 0,08).
+  var GATEFX = {
+    maxSubs: 4, maxWorlds: 6,
+    drop: { at: 120, dur: 480 },
+    knock: { n: 3, at: 700, gap: 280, dur: 220, amp: [6, 10, 15] },
+    lock: { after: 120, dur: 420 },
+    open: { after: 140, dur: 560, scale: 0.62 },
+    burst: { rays: 10, sparks: 12, dist: [56, 96], dur: 720, stagger: 18, maxDelay: 200 },
+    hop: { after: 200, dur: 700 },
+    subs: { first: 260, gap: 200, dur: 380 },
+    road: { after: 120, gap: 150, dur: 320 },
+    skipMin: 250, maxTotal: 4200,
+    sound: { knock: [293.66, 329.63, 369.99], knockDur: 0.09, knockVol: 0.028, click: 1318.51, clickDur: 0.08, clickVol: 0.02,
+             open: [392, 587.33, 783.99], openDur: 0.5, openVol: 0.03, hiss: [500, 2400, 0.4, 0.018],
+             subs: [392, 523.25, 659.25, 783.99], subDur: 0.22, subVol: 0.04, cur: 1046.5, curDur: 0.2, curVol: 0.015 }
+  };
+  function gateInt(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
+  /** gatePlan(sousMondes, monde, mondes) → { drop: { at, dur }, knocks: [{ i, at, dur, amp, dir }], lock: { at, dur },
+   *  open: { at, dur, scale }, burst: { at, dur, rays: [{ a, delay }], sparks: [{ a, d, delay, dur }] }, hop: { at, dur },
+   *  subs: [{ i, at, dur, note }], road: [{ i, at, dur, cur }], sounds: [{ f, at, d, v, type }], hiss: { f0, f1, at, d, v },
+   *  skipMin, total } ou null si sousMondes n'est pas un entier 1..GATEFX.maxSubs, mondes un entier 1..GATEFX.maxWorlds
+   *  ou monde un entier 0..mondes-1 (monde = rang du monde où l'on entre). */
+  function gatePlan(nSubs, cur, nWorlds) {
+    var X = GATEFX, S = X.sound, i;
+    if (!gateInt(nSubs, 1, X.maxSubs) || !gateInt(nWorlds, 1, X.maxWorlds) || !gateInt(cur, 0, nWorlds - 1)) return null;
+    var p = { drop: { at: X.drop.at, dur: X.drop.dur }, knocks: [], lock: null, open: null, burst: null, hop: null, subs: [], road: [], sounds: [], hiss: null, skipMin: X.skipMin, total: 0 };
+    for (i = 0; i < X.knock.n; i++) {
+      var at = X.knock.at + i * X.knock.gap;
+      p.knocks.push({ i: i, at: at, dur: X.knock.dur, amp: X.knock.amp[i], dir: i % 2 ? -1 : 1 });
+      p.sounds.push({ f: S.knock[i], at: at, d: S.knockDur, v: S.knockVol, type: 'triangle' });
+    }
+    var last = p.knocks[p.knocks.length - 1], lockAt = last.at + last.dur + X.lock.after, openAt = lockAt + X.open.after;
+    p.lock = { at: lockAt, dur: X.lock.dur };
+    p.sounds.push({ f: S.click, at: lockAt, d: S.clickDur, v: S.clickVol, type: 'sine' });
+    p.open = { at: openAt, dur: X.open.dur, scale: X.open.scale };
+    p.burst = { at: openAt, dur: X.burst.dur, rays: [], sparks: [] };
+    for (i = 0; i < X.burst.rays; i++) p.burst.rays.push({ a: Math.round(i * 360 / X.burst.rays), delay: Math.min(X.burst.maxDelay, i * X.burst.stagger) });
+    for (i = 0; i < X.burst.sparks; i++) p.burst.sparks.push({ a: Math.round(i * 360 / X.burst.sparks + (i % 3) * 7), d: X.burst.dist[i % 2], delay: Math.min(X.burst.maxDelay, i * X.burst.stagger), dur: X.burst.dur });
+    for (i = 0; i < S.open.length; i++) p.sounds.push({ f: S.open[i], at: openAt + i * 40, d: S.openDur, v: S.openVol, type: 'sine' });
+    p.hiss = { f0: S.hiss[0], f1: S.hiss[1], at: openAt, d: S.hiss[2], v: S.hiss[3] };
+    p.hop = { at: openAt + X.hop.after, dur: X.hop.dur };
+    for (i = 0; i < nSubs; i++) {
+      var s = openAt + X.subs.first + i * X.subs.gap;
+      p.subs.push({ i: i, at: s, dur: X.subs.dur, note: S.subs[i] });
+      p.sounds.push({ f: S.subs[i], at: s, d: S.subDur, v: S.subVol, type: 'triangle' });
+    }
+    var roadAt = p.subs[nSubs - 1].at + X.road.after;
+    for (i = 0; i < nWorlds; i++) {
+      var r = roadAt + i * X.road.gap;
+      p.road.push({ i: i, at: r, dur: X.road.dur, cur: i === cur });
+      if (i === cur) p.sounds.push({ f: S.cur, at: r + Math.round(X.road.dur / 2), d: S.curDur, v: S.curVol, type: 'sine' });
+    }
+    var end = Math.max(p.burst.at + X.burst.maxDelay + X.burst.dur, p.hop.at + p.hop.dur, p.open.at + p.open.dur, p.hiss.at + Math.round(p.hiss.d * 1000),
+      p.subs[nSubs - 1].at + X.subs.dur, p.road[nWorlds - 1].at + X.road.dur);
+    for (i = 0; i < p.sounds.length; i++) end = Math.max(end, p.sounds[i].at + Math.round(p.sounds[i].d * 1000));
+    p.total = end; // ≤ GATEFX.maxTotal pour 4 sous-mondes et 6 mondes
+    return p;
+  }
+  /* } porte58 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, SHEET: SHEET, sheetPlan: sheetPlan, VERSION: '0.55.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, SHEET: SHEET, sheetPlan: sheetPlan, GATEFX: GATEFX, gatePlan: gatePlan, VERSION: '0.56.0' };
 });
