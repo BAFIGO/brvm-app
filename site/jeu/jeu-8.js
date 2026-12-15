@@ -9,6 +9,7 @@
  *  transition carte → niveau plus courte (itération 50, 0.48.0).
  *  carte « Objectif » à l'ouverture du niveau (itération 51, 0.49.0).
  *  étoiles de la barre de score qui s'allument (itération 52, 0.50.0).
+ *  écran de victoire : étoiles qui se posent pendant que le score défile (itération 53, 0.51.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -575,8 +576,49 @@
     return p;
   }
   /* } etoile52 */
+  /* victoire53 { */
+  // itération 53 (0.51.0) : écran de victoire (Candy Crush : le score défile et chaque étoile se pose quand le
+  // compteur passe son seuil ; un toucher termine tout de suite). Durées en ms : delay (le titre d'abord), count
+  // (durée du compteur, plus longue avec plus d'étoiles), gap (écart minimum entre deux étoiles), after (accord final
+  // après la dernière étoile), skipMin (un toucher trop tôt ne compte pas : il vient souvent de la fête de fin).
+  // Notes et volumes : ceux de l'écran de victoire depuis l'itération 12 (rien de plus fort).
+  var WIN = {
+    delay: 300, count: [1100, 1700], perStar: 200, gap: 280, after: 320, land: 480, skipMin: 250, maxTotal: 3600,
+    notes: [659, 784, 1046], noteDur: 0.22, noteVol: 0.09, octDur: 0.12, octVol: 0.03, chord: [523, 659, 784], chordDur: 0.5, chordVol: 0.04
+  };
+  function winEase(p) { return 1 - Math.pow(1 - p, 3); }
+  function winInv(v) { return 1 - Math.pow(1 - v, 1 / 3); }
+  /** winPlan(score, [s1, s2, s3], étoiles) → { score, delay, count, end, stars: [{ k, at, note: [f, d, v], oct: [f, d, v] }],
+   *  marks: [3 positions de la jauge en %], meter (% final), chordAt, total } ; entrée invalide → null.
+   *  étoiles : entier 0..3, jamais plus que celles du score (starCount). */
+  function winPlan(score, th, stars) {
+    if (!okScore(score) || !okSeuils(th) || !okInt(stars) || stars < 0 || stars > 3) return null;
+    stars = Math.min(stars, starCount(score, th));
+    var count = Math.min(WIN.count[1], WIN.count[0] + stars * WIN.perStar), p = {
+      score: Math.round(score), delay: WIN.delay, count: count, end: WIN.delay + count, stars: [],
+      marks: [meterPct(th[0], th), meterPct(th[1], th), meterPct(th[2], th)], meter: meterPct(score, th), chordAt: 0, total: 0
+    };
+    var prev = -Infinity;
+    for (var k = 1; k <= stars; k++) {
+      var v = score > 0 ? Math.min(1, th[k - 1] / score) : 1;
+      var at = Math.max(Math.ceil(WIN.delay + count * winInv(v)), prev + WIN.gap);
+      p.stars.push({ k: k, at: at, note: [WIN.notes[k - 1], WIN.noteDur, WIN.noteVol], oct: [WIN.notes[k - 1] * 2, WIN.octDur, WIN.octVol] });
+      prev = at;
+    }
+    p.chordAt = Math.max(p.end, prev + WIN.land) + WIN.after;
+    p.total = p.chordAt + Math.round(WIN.chordDur * 1000);
+    if (p.total > WIN.maxTotal) return null;
+    return p;
+  }
+  /** winValue(plan, t) → score affiché t ms après le début (0 avant delay, score à la fin, entier) ; invalide → 0. */
+  function winValue(p, t) {
+    if (!p || typeof t !== 'number' || !isFinite(t) || !okScore(p.score)) return 0;
+    var q = Math.max(0, Math.min(1, (t - p.delay) / p.count));
+    return q >= 1 ? p.score : Math.floor(p.score * winEase(q));
+  }
+  /* } victoire53 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, VERSION: '0.50.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, VERSION: '0.51.0' };
 });

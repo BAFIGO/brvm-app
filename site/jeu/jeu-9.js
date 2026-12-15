@@ -1802,8 +1802,58 @@ function failTip(L, g) {
   if (sp && sp.sp === 'or') return '4 pièces pareilles en carré font des pièces d’or. Fais-les glisser : elles partent même sans alignement.';
   return (L.n % 2) ? 'Joue en bas du plateau : les pièces qui tombent font souvent des alignements en plus, gratuits.' : 'Garde tes pièces spéciales pour la fin : deux spéciales échangées ensemble font un grand ménage.';
 }
-let starSfxT = [];
-function stopStarSfx() { starSfxT.forEach(clearTimeout); starSfxT = []; }
+let starSfxT = [], winSkip = null; // itération 53 : winSkip = terminer l'écran de victoire d'un toucher
+// ---------- itération 53 : écran de victoire, les étoiles se posent pendant que le score défile ----------
+// Veille : Candy Crush (emplacements vides, l'étoile tombe et se pose quand le compteur passe son seuil, note qui
+// monte, un toucher termine) ; Royal Match / Toon Blast (jauge sous le score). Le plan vient de BimCrash.effets.
+// Sécurité : repères de la jauge par createElement, nombres du plan vérifiés ; aucun texte saisi, aucun HTML construit.
+function winCount(score, stars) {
+  stopStarSfx();
+  const el = $('endScore'), box = $('endStars'), mt = $('endMeter'), bar = $('endMeterBar'), end = $('end');
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const pl = FX && FX.winPlan ? FX.winPlan(score, L.stars, stars) : null;
+  const fmt = (v) => Math.round(v).toLocaleString('fr-FR') + ' pts';
+  const n = pl ? pl.stars.length : Math.max(0, Math.min(3, stars | 0));
+  box.setAttribute('role', 'img'); box.setAttribute('aria-label', n + (n > 1 ? ' étoiles' : ' étoile') + ' sur 3');
+  mt.querySelectorAll('b').forEach((b) => b.remove());
+  mt.hidden = !pl;
+  if (pl) pl.marks.forEach((m, i) => { if (!num(m)) return; const b = document.createElement('b'); b.dataset.k = String(i + 1); b.style.left = Math.max(0, Math.min(100, m)) + '%'; mt.appendChild(b); });
+  const meter = (v) => (FX && FX.meterPct ? FX.meterPct(v, L.stars) : 0) + '%';
+  let t0 = 0, last = -1, cur = 0;
+  const show = (v, force) => { cur = Math.max(cur, Math.min(score, v)); const s = Math.round(cur / 50); if (s !== last || force) { last = s; el.textContent = fmt(cur); if (bar) bar.style.width = meter(cur); } };
+  const land = (k, sound) => {
+    if (sound && pl) show(Math.max(FX.winValue(pl, performance.now() - t0), L.stars[k - 1]), true); // le score affiché a passé le seuil
+    const i = box.querySelector('i[data-k="' + k + '"]'); if (i && i.classList.contains('on')) i.classList.add('lit');
+    const b = mt.querySelector('b[data-k="' + k + '"]'); if (b) b.classList.add('on');
+    const s = pl && pl.stars[k - 1];
+    if (sound && s && [s.note[0], s.note[1], s.note[2], s.oct[0], s.oct[1], s.oct[2]].every(num)) { tone(s.note[0], s.note[1], 'triangle', s.note[2]); tone(s.oct[0], s.oct[1], 'sine', s.oct[2]); buzz(15); }
+  };
+  const chord = () => { const W = FX && FX.WIN; if (W) W.chord.forEach((f) => tone(f, W.chordDur, 'sine', W.chordVol)); };
+  const finish = () => {
+    cancelAnimationFrame(countT); winSkip = null; end.classList.remove('counting'); box.classList.remove('count');
+    el.textContent = fmt(score); if (bar) bar.style.width = meter(score);
+    for (let k = 1; k <= n; k++) land(k, false);
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  };
+  if (!pl || RM()) { finish(); sfx.win(); return; } // animations réduites : tout d'un coup, comme avant
+  box.classList.add('count'); end.classList.add('counting');
+  el.textContent = fmt(0); if (bar) bar.style.width = '0%';
+  t0 = performance.now();
+  pl.stars.forEach((s) => { if (num(s.at)) starSfxT.push(setTimeout(() => land(s.k, true), s.at)); });
+  starSfxT.push(setTimeout(() => { chord(); winSkip = null; end.classList.remove('counting'); box.classList.remove('count'); }, pl.chordAt));
+  const step = (t) => {
+    const dt = t - t0; show(FX.winValue(pl, dt));
+    if (dt < pl.end) countT = requestAnimationFrame(step);
+    else { el.textContent = fmt(score); if (bar) bar.style.width = meter(score); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  };
+  countT = requestAnimationFrame(step);
+  winSkip = () => { // un toucher : tout de suite le score final, les étoiles posées et l'accord
+    if (performance.now() - t0 < FX.WIN.skipMin) return;
+    stopStarSfx(); finish(); chord(); buzz(15);
+  };
+}
+$('end').addEventListener('pointerdown', (e) => { if (winSkip && !(e.target && e.target.closest && e.target.closest('button'))) winSkip(); });
+function stopStarSfx() { starSfxT.forEach(clearTimeout); starSfxT = []; cancelAnimationFrame(countT); winSkip = null; $('end').classList.remove('counting'); $('endStars').classList.remove('count'); } // itération 53
 function starSounds(g, stars) { // une note qui monte par étoile, au moment où elle s'allume, puis un accord final
   stopStarSfx();
   if (RM() || stars < 1) { sfx.win(); return; }
@@ -1916,13 +1966,13 @@ async function endLevel(won) {
     if (!celebNext.drop && !celebNext.walk && celebNext.sub === null) celebNext = null;
     PR.missionTrack(S, now(), { win: true, stars: f.stars, used: G.used });
     const wkG = PR.weekTrack(S, now(), f.stars); wkBump = true; // itération 25 : défi de la semaine
-    save(); starSounds(G, f.stars);
+    save(); // itération 53 : les notes des étoiles viennent de winCount
     emit('level-won', { n: n, stars: f.stars, score: G.score });
     $('endImg').src = ASSET('bimbim-danse'); $('endImg').className = 'hero dance';
     $('endT').textContent = L.last ? 'Grande étape réussie !' : 'Niveau ' + n + ' réussi !';
     $('endT').classList.remove('pop'); void $('endT').offsetWidth; $('endT').classList.add('pop');
-    $('endStars').innerHTML = [1, 2, 3].map((k) => '<i class="' + (k <= f.stars ? 'on' : '') + '" style="animation-delay:' + starDelay(G, k) + 's">★</i>').join('');
-    countUp($('endScore'), G.score);
+    $('endStars').innerHTML = [1, 2, 3].map((k) => '<i class="' + (k <= f.stars ? 'on' : '') + '" data-k="' + k + '">★</i>').join(''); // itération 53
+    winCount(G.score, f.stars); // itération 53 : score qui défile, étoiles qui se posent
     $('endRecord').innerHTML = prevBest > 0 && G.score > prevBest ? '<span class="record">Nouveau record !</span>' : '';
     $('endGoals').innerHTML = goalsRecap(L, G); $('endNear').innerHTML = '';
     cauriRain();
@@ -1958,7 +2008,7 @@ async function endLevel(won) {
     const pct = pctDone(G), ci = closestGoal(G), almost = pct >= 75;
     $('endT').textContent = almost ? 'Presque !' : 'Plus de coups…';
     $('endT').classList.remove('pop'); $('endScore').textContent = ''; $('endRecord').innerHTML = ''; $('endGoals').innerHTML = ''; stopRain(); stopStarSfx();
-    $('endStars').innerHTML = '';
+    $('endStars').innerHTML = ''; $('endStars').removeAttribute('role'); $('endStars').removeAttribute('aria-label'); $('endMeter').hidden = true; // itération 53
     const left = G.goals.filter((x) => goalState(x).left > 0).map((x) => { const k = goalState(x).left; return k + ' ' + leftName(L, x, k); }).join(' et ');
     $('endNear').innerHTML = '<div class="lbl"><span>Chemin parcouru</span><b>' + pct + ' %</b></div><div class="bar"><i></i></div>';
     requestAnimationFrame(() => requestAnimationFrame(() => { const b = document.querySelector('#endNear .bar i'); if (b) b.style.width = pct + '%'; }));

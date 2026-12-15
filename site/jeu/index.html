@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.50.0">
+<meta name="bim-crash-version" content="0.51.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -541,6 +541,24 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #rain img{position:absolute;top:-40px;width:26px;height:26px;opacity:.95;animation:fall linear both;will-change:transform}
 @keyframes fall{to{transform:translateY(calc(100vh + 60px)) rotate(540deg)}}
 @media (prefers-reduced-motion:reduce){#rain{display:none!important}.stars i.on::after{display:none}}
+/* itération 53 : écran de victoire, étoiles qui se posent pendant que le score défile */
+#endStars{display:flex;justify-content:center;align-items:flex-end;gap:6px;letter-spacing:0;min-height:62px}
+#endStars:empty{min-height:0}
+#endStars i{font-size:44px;line-height:1;text-shadow:0 2px 0 #CFC5AE}
+#endStars i:nth-child(2){font-size:58px;margin-bottom:8px}
+#endStars.count i.on:not(.lit){color:#E4DCCB;text-shadow:0 2px 0 #CFC5AE;animation:none}
+#endStars.count i.on:not(.lit)::after{animation:none;opacity:0}
+#endStars i.on.lit{animation:starLand .48s cubic-bezier(.3,1.5,.5,1) both}
+#endStars i.on.lit::after{animation:spark .6s ease-out .22s both}
+#endStars i.on.lit::before{content:'';position:absolute;left:50%;top:55%;width:64px;height:64px;margin:-32px;border-radius:50%;border:3px solid #FFD54F;opacity:0;pointer-events:none;animation:ring .6s ease-out .24s both}
+@keyframes starLand{0%{transform:translateY(-70px) scale(2.2) rotate(-30deg);opacity:0}45%{opacity:1}72%{transform:translateY(0) scale(.88) rotate(6deg)}100%{transform:none;opacity:1}}
+.endMeter{position:relative;height:12px;max-width:220px;margin:4px auto 8px;border-radius:8px;background:#E2E4F2;box-shadow:inset 0 2px 0 rgba(0,0,0,.06)}
+.endMeter[hidden]{display:none}
+.endMeter > i{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,#F6B23C,#FFD54F)}
+.endMeter b{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;border:2px solid #C9BFA8;box-sizing:border-box}
+.endMeter b.on{background:var(--gold);border-color:#B86A0A}
+#end.counting .box{cursor:pointer}
+@media (prefers-reduced-motion:reduce){#endStars i.on.lit{animation:none}#endStars i.on.lit::before{display:none}}
 
 /* ---------- itération 13 : la carte avance après une victoire ---------- */
 .node .st i{font-style:normal;display:inline-block}
@@ -887,7 +905,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.50.0"></script>
+<script src="jeu-1.js?v=0.51.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1007,6 +1025,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
       <h2 id="endT"></h2>
       <div class="stars" id="endStars"></div>
       <div class="endScore" id="endScore" aria-hidden="true"></div>
+      <div class="endMeter" id="endMeter" aria-hidden="true" hidden><i id="endMeterBar"></i></div>
       <div id="endRecord"></div>
       <div class="near" id="endNear" aria-hidden="true"></div>
       <p id="endP"></p>
@@ -1093,13 +1112,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.50.0"></script>
-<script src="jeu-3.js?v=0.50.0"></script>
-<script src="jeu-4.js?v=0.50.0"></script>
-<script src="jeu-5.js?v=0.50.0"></script>
-<script src="jeu-6.js?v=0.50.0"></script>
-<script src="jeu-7.js?v=0.50.0"></script>
-<script src="jeu-8.js?v=0.50.0"></script>
-<script src="jeu-9.js?v=0.50.0"></script>
+<script src="jeu-2.js?v=0.51.0"></script>
+<script src="jeu-3.js?v=0.51.0"></script>
+<script src="jeu-4.js?v=0.51.0"></script>
+<script src="jeu-5.js?v=0.51.0"></script>
+<script src="jeu-6.js?v=0.51.0"></script>
+<script src="jeu-7.js?v=0.51.0"></script>
+<script src="jeu-8.js?v=0.51.0"></script>
+<script src="jeu-9.js?v=0.51.0"></script>
 </body>
 </html>
