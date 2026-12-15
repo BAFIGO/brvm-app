@@ -1207,3 +1207,14 @@ li[data-pos] { position: relative; padding-top: 52px !important; }
 .ec-texte summary { cursor: pointer; color: var(--muted); font-size: .85rem; min-height: 32px; display: flex; align-items: center; }
 .ec-texte p { margin: 4px 0 0; font-size: .9rem; line-height: 1.5; }
 .bu-phrase + .ec-place .ec-boite { margin-top: 0; }
+/* C26 : « Top 10 du mois » et « Ouverts aux nouveaux » (carte des cercles, fenêtre « Nouveau cercle ») */
+.cer-dec { display: grid; gap: 8px; margin-top: 12px; }
+.cer-dec-t { margin: 0; font-size: .95rem; }
+.cer-dec2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cer-dec-b { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 104px; padding: 12px; border-radius: 12px; cursor: pointer; }
+.cer-dec-b b { font-size: .95rem; } .cer-dec-b span { font-size: .76rem; line-height: 1.35; }
+.cer-dec-top { background: var(--brand, #1B2768); color: #fff; } .cer-dec-top span { color: rgba(255, 255, 255, .85); }
+.cer-dec-ouv { border: 1.5px solid var(--brand, #1B2768); color: var(--brand, #1B2768); background: var(--surface, #fff); } .cer-dec-ouv span { color: var(--muted); }
+.cer-dec-b:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.cer-dec-b:hover { filter: brightness(1.05); }
+.cer-top .cer-dec { margin-top: 10px; }
