@@ -110,6 +110,9 @@ const sfx = {
     if (bm.lines.length) hiss(s.sweep[0], s.sweep[1], s.sweep[2], s.vol, 0);
     if (bm.rays.length) s.ray.forEach(([f, d, at]) => tone(f, d, 'sine', s.rayVol, at));
   },
+  // itération 49 : fête de fin, une note qui monte à chaque vague ; accord du gros lot
+  fin: (i) => { if (!FX || !FX.FINALE || !finRun || finSkip) return; const x = FX.FINALE, f = FX.finaleNote(i); tone(f, x.noteDur, 'sine', x.vol); tone(f / 2, x.noteDur, 'triangle', x.vol * 0.5); },
+  jackpot: () => { if (!FX || !FX.FINALE || finSkip) return; const x = FX.FINALE; x.jackpot.forEach(([f, d, at]) => tone(f, d, 'sine', x.jackVol, at)); hiss(1800, 500, 0.4, 0.06, 0); buzz(30); },
   // itération 43 : derniers coups, deux notes douces qui descendent
   low: () => { if (!FX || !FX.LOW || finRun) return; const x = FX.LOW; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(20); },
   // itération 44 : combinaison de pièces spéciales, arpège qui monte et souffle ; grave sourd si le cauri d'or en est
@@ -131,7 +134,7 @@ const sfx = {
 // itération 39 : éclats de la couleur et de la forme de la matière (aucune image, CSS seulement ; coupés si animations réduites)
 const SHARDS = ['disc', 'rect', 'chip', 'leaf', 'dot', 'spark', 'star'];
 function sparks(list) {
-  if (!list || !list.length || RM() || finRun) return;
+  if (!list || !list.length || RM() || (finRun && finSkip)) return; // itération 49 : éclats réduits pendant la fête
   const b = $('board'); if (!b || b.querySelectorAll('.spk').length > FX.MAX_SPARKS * 2) return;
   list.forEach((s) => {
     if (SHARDS.indexOf(s.shard) < 0 || !/^#[0-9A-F]{6}$/i.test(s.color)) return;
@@ -1325,10 +1328,12 @@ async function animateStep(st) {
     await wait(380); fx.innerHTML = '';
   }
   if (st.flights && st.flights.length) await flyCoins(st.flights);
-  if (FX && FX.beams && !finRun && !RM() && G) beamFx(FX.beams(st.removed, G.mask)); // itération 43 : traits du billet, rayons du cauri d'or
+  if (FX && FX.beams && !RM() && G && (!finRun || (!finSkip && FX.finaleTrim))) { // itération 43 : traits du billet, rayons du cauri d'or
+    const bm = FX.beams(st.removed, G.mask); beamFx(finRun ? FX.finaleTrim(bm) : bm); // itération 49 : aussi pendant la fête (réduits)
+  }
   st.removed.forEach((p) => { const e = els[p.id]; if (e) e.classList.add('pop'); });
   const fp = FX ? FX.plan(st.removed, L.pieces, st.combo) : null; // itération 39 : son et éclats selon la matière
-  sfx.nature(fp, st.combo); if (fp) sparks(fp.sparks);
+  sfx.nature(fp, st.combo); if (fp) sparks(finRun ? (FX.finaleSparks ? FX.finaleSparks(fp.sparks) : []) : fp.sparks);
   collectFly(st); // itération 42 : les pièces demandées s'envolent vers l'objectif
   if (st.lockOpened && st.lockOpened.length) sfx.spec('cadenas');
   if (st.creditPaid && st.creditPaid.length) sfx.spec('credit'); else if (st.boxPaid && st.boxPaid.length) sfx.spec('facture');
@@ -1435,7 +1440,7 @@ function collectFly(st) {
 function renderHudLight(st) { $('gScore').textContent = st.score.toLocaleString('fr-FR'); }
 // ---------- itération 43 : rayons des pièces spéciales ----------
 function beamFx(bm) {
-  const b = $('board'); if (!b || !bm || !bm.count || RM() || finRun || typeof b.animate !== 'function') return;
+  const b = $('board'); if (!b || !bm || !bm.count || RM() || (finRun && finSkip) || typeof b.animate !== 'function') return;
   if (b.querySelectorAll('.beam,.ray').length > 40) return; // plafond d'éléments vivants
   const px = (v) => Math.round(v * 10) / 10 + 'px', num = (v) => typeof v === 'number' && isFinite(v);
   const go = (d, kf, l) => {
@@ -1727,6 +1732,7 @@ async function runFinale() {
     banner(before > 0 ? 'Pluie de billets !' : 'Feu d’artifice !');
     say(before > 0 ? 'Chaque coup qui reste devient un billet. Touche l’écran pour aller plus vite.' : 'Tes pièces spéciales partent toutes seules !');
     setBB('bimbim-joie', 'joy');
+    if (before > 0) billetRain(rainFor(0)); // itération 49 : la pluie de billets tombe vraiment
     const fin = $('fin'); fin.hidden = false; // posée sur le bas du plateau : ne cache ni le score, ni les coups, ni la bulle
     fin.style.top = Math.max(0, $('board').getBoundingClientRect().bottom - game.getBoundingClientRect().top - fin.offsetHeight - 8) + 'px';
     await wait(700);
@@ -1738,9 +1744,10 @@ async function runFinale() {
     }
     mvB.textContent = 0;
     await wait(250);
-    for (const st of f.steps) if (!st.born) await animateStep(st);
+    let wave = 0;
+    for (const st of f.steps) if (!st.born) { sfx.fin(wave++); await animateStep(st); } // itération 49 : une note qui monte à chaque vague
     renderHud();
-    if (f.bonus) { banner('+' + f.bonus.toLocaleString('fr-FR')); sfx.special(); await wait(900); }
+    if (f.bonus) { banner('+' + f.bonus.toLocaleString('fr-FR')); sfx.jackpot(); billetRain(rainFor(1)); await wait(900); }
     return f;
   } finally {
     game.removeEventListener('pointerdown', skipFinale, true);
@@ -1748,6 +1755,31 @@ async function runFinale() {
   }
 }
 function hasSpecial() { return G.cells.some((row, r) => row.some((p, c) => p && G.mask[r][c] && p.sp)); }
+// itération 49 : pluie de billets qui tombe sur le plateau (images du jeu, nombres vérifiés, plafond de 32 vivants).
+function billetRain(pl) {
+  const b = $('board'); if (!b || !pl || !pl.count || !Array.isArray(pl.drops) || RM() || finSkip || typeof b.animate !== 'function') return 0;
+  if (b.querySelectorAll('.rain').length > 32) return 0;
+  const num = (v) => typeof v === 'number' && isFinite(v), w = cs * (num(pl.size) ? Math.max(0.3, Math.min(1, pl.size)) : 0.6), y1 = (pl.rows + 0.3) * cs;
+  let n = 0;
+  pl.drops.forEach((d) => {
+    if (![d.x, d.delay, d.dur, d.sway, d.spin, d.rot].every(num) || d.dur <= 0 || d.dur > 3000 || d.delay < 0 || d.delay > 3000) return;
+    const x0 = (d.x + 0.5) * cs - w / 2, x1 = x0 + d.sway * cs;
+    const im = document.createElement('img'); im.className = 'rain'; im.src = ASSET('billet'); im.alt = ''; im.setAttribute('aria-hidden', 'true');
+    im.style.width = im.style.height = Math.round(w) + 'px';
+    b.appendChild(im); n++;
+    try {
+      im.animate([
+        { transform: 'translate(' + x0.toFixed(1) + 'px,' + (-1.2 * cs).toFixed(1) + 'px) rotate(' + d.rot + 'deg)', opacity: 0 },
+        { opacity: 1, offset: 0.12 },
+        { opacity: 1, offset: 0.8 },
+        { transform: 'translate(' + x1.toFixed(1) + 'px,' + y1.toFixed(1) + 'px) rotate(' + (d.rot + d.spin) + 'deg)', opacity: 0 }
+      ], { duration: d.dur, delay: d.delay, easing: 'cubic-bezier(.45,.05,.7,.6)', fill: 'both' });
+    } catch (e) {}
+    setTimeout(() => im.remove(), d.delay + d.dur + 80);
+  });
+  return n;
+}
+function rainFor(k) { const R = G && G.mask ? G.mask.length : 0, C = R ? G.mask[0].length : 0; return FX && FX.rainPlan ? FX.rainPlan(C, R, undefined, ((L && L.n) || 1) * 31 + k) : null; }
 
 // ---------- fin de niveau ----------
 async function endLevel(won) {

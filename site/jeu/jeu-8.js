@@ -5,6 +5,7 @@
  *  rayons des pièces spéciales et alerte des derniers coups (itération 43, 0.43.0),
  *  combinaisons de pièces spéciales (itération 44, 0.44.0),
  *  indice qui montre le coup (itération 45, 0.45.0) ; inchangé en 0.46.0 (stabilisation).
+ *  fête de fin « Pluie de billets » (itération 49, 0.47.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -416,8 +417,58 @@
     if (best) return best;
     return Array.isArray(move) && move.length === 2 && hPos(grid, move[0]) && hPos(grid, move[1]) ? move : null;
   }
+  /* fin49 { */
+  // itération 49 (0.47.0) : fête de fin « Pluie de billets » (Candy Crush « Sugar Crush », Royal Match).
+  // Plans purs et bornés : la page joue des traits et des éclats réduits, une note qui monte à chaque vague,
+  // et fait tomber une pluie de billets sur le plateau (début de la fête et gros lot).
+  var FINALE = { beamMax: 3, rayMax: 8, sparkMax: 9, base: 523.25, noteDur: 0.16, vol: 0.045,
+    rain: { max: 16, per: 1.25, stagger: 55, maxDelay: 900, dur: [900, 1300], sway: 0.6, spin: 200, size: 0.62 },
+    jackpot: [[523.25, 0.14, 0], [659.25, 0.14, 0.08], [783.99, 0.14, 0.16], [1046.5, 0.34, 0.24]], jackVol: 0.05 };
+  function finaleNote(i) {
+    var k = okInt(i) ? Math.max(0, Math.min(PENTA.length - 1, i)) : 0;
+    return Math.round(FINALE.base * Math.pow(2, PENTA[k] / 12) * 100) / 100;
+  }
+  function finaleTrim(bm) {
+    var out = { lines: [], rays: [], count: 0, total: 0 };
+    if (!bm || typeof bm !== 'object') return out;
+    out.lines = (Array.isArray(bm.lines) ? bm.lines : []).slice(0, FINALE.beamMax);
+    out.rays = (Array.isArray(bm.rays) ? bm.rays : []).slice(0, FINALE.rayMax);
+    out.count = out.lines.length + out.rays.length;
+    out.lines.concat(out.rays).forEach(function (l) { if (l.delay + l.dur > out.total) out.total = l.delay + l.dur; });
+    return out;
+  }
+  function finaleSparks(list) { return Array.isArray(list) ? list.slice(0, FINALE.sparkMax) : []; }
+  /**
+   * rainPlan(cols, rows, n?, seed?) → { drops: [{ x, delay, dur, sway, spin, rot }], count, total, size, rows }
+   * x en cases (0..cols-1, réparti sur la largeur), délais mélangés par un générateur fixe (même graine = même pluie).
+   */
+  function rainPlan(cols, rows, n, seed) {
+    var R = FINALE.rain, out = { drops: [], count: 0, total: 0, size: R.size, rows: 0 };
+    if (!okInt(cols) || !okInt(rows) || cols < 1 || rows < 1 || cols > 64 || rows > 64) return out;
+    var m = okInt(n) ? Math.max(0, Math.min(R.max, n)) : Math.min(R.max, Math.round(cols * R.per));
+    var s = (okInt(seed) ? seed : 49) >>> 0;
+    var rnd = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    var order = [];
+    for (var i = 0; i < m; i++) order.push(i);
+    for (var j = m - 1; j > 0; j--) { var q = Math.floor(rnd() * (j + 1)), t = order[j]; order[j] = order[q]; order[q] = t; }
+    for (var k = 0; k < m; k++) {
+      var x = (k + 0.5) * cols / m - 0.5 + (rnd() - 0.5) * 0.6;
+      out.drops.push({
+        x: Math.round(Math.max(0, Math.min(cols - 1, x)) * 100) / 100,
+        delay: Math.min(R.maxDelay, order[k] * R.stagger),
+        dur: Math.round(R.dur[0] + rnd() * (R.dur[1] - R.dur[0])),
+        sway: Math.round((rnd() - 0.5) * 2 * R.sway * 100) / 100,
+        spin: Math.round((rnd() - 0.5) * 2 * R.spin),
+        rot: Math.round((rnd() - 0.5) * 60)
+      });
+    }
+    out.count = m; out.rows = rows;
+    out.drops.forEach(function (d) { if (d.delay + d.dur > out.total) out.total = d.delay + d.dur; });
+    return out;
+  }
+  /* } fin49 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, VERSION: '0.46.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, VERSION: '0.47.0' };
 });
