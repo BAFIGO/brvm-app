@@ -6,6 +6,7 @@
  *  combinaisons de pièces spéciales (itération 44, 0.44.0),
  *  indice qui montre le coup (itération 45, 0.45.0) ; inchangé en 0.46.0 (stabilisation).
  *  fête de fin « Pluie de billets » (itération 49, 0.47.0).
+ *  transition carte → niveau plus courte (itération 50, 0.48.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -467,8 +468,37 @@
     return out;
   }
   /* } fin49 */
+  /* rideau50 { */
+  // itération 50 (0.48.0) : transition carte → niveau plus courte (Candy Crush, Royal Match : moins d'une seconde
+  // entre « Jouer » et le plateau). Seule la 1re entrée dans un monde garde la longue page « Nouveau monde ».
+  // Durées en ms : inDur (rideau qui se ferme), hold (attente, les pièces tombent à la fin), outDur (rideau qui
+  // s'ouvre), skipMin (pas de passage d'un toucher avant ce délai, compté depuis le début du rideau).
+  var TRANS = {
+    world: { inDur: 430, hold: 2400, outDur: 420, skipMin: 1200 },
+    first: { inDur: 320, hold: 1100, outDur: 360, skipMin: 500 },
+    level: { inDur: 260, hold: 280, outDur: 320, skipMin: 0 },
+    replay: { inDur: 220, hold: 140, outDur: 280, skipMin: 0 },
+    maxTotal: 3300
+  };
+  /** curtainKind({ worldFirst, first, stars, again }) → 'world' | 'first' | 'replay' | 'level' (entrée invalide → 'level'). */
+  function curtainKind(o) {
+    if (!o || typeof o !== 'object') return 'level';
+    if (o.worldFirst === true) return 'world';
+    if (o.first === true) return 'first';
+    if ((okInt(o.stars) && o.stars > 0) || o.again === true) return 'replay';
+    return 'level';
+  }
+  /** curtainPlan(kind) → { kind, inDur, hold, outDur, openAt, end, skipAt, skipHint } ; sorte inconnue → 'level'. */
+  function curtainPlan(kind) {
+    var k = (kind === 'world' || kind === 'first' || kind === 'replay') ? kind : 'level', t = TRANS[k];
+    var p = { kind: k, inDur: t.inDur, hold: t.hold, outDur: t.outDur };
+    p.openAt = p.inDur + p.hold; p.end = p.openAt + p.outDur;
+    p.skipAt = Math.max(p.inDur, t.skipMin); p.skipHint = p.hold >= 1000;
+    return p;
+  }
+  /* } rideau50 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, VERSION: '0.47.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, VERSION: '0.48.0' };
 });

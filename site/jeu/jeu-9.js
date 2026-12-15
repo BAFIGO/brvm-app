@@ -1269,9 +1269,9 @@ function clearGuide() {
   guide = null; const h = $('board').querySelector('.hand'); if (h) h.remove();
 }
 // itération 41 : entrée en scène du plateau (les pièces tombent quand le rideau s'ouvre ; aucune si animations réduites)
-let introOn = false, introT = 0, introK = 0;
+let introOn = false, introT = 0, introK = 0, introGo = null;
 function introPrep(at) {
-  clearTimeout(introT); introOn = false; introK++;
+  clearTimeout(introT); introOn = false; introK++; introGo = null;
   const b = $('board'); if (b) b.classList.remove('intro');
   if (!G || !FX || !FX.intro || RM() || !(at >= 0)) return;
   const held = G.lock ? G.lock.map((row) => row.map((v) => v > 0)) : null;
@@ -1280,12 +1280,15 @@ function introPrep(at) {
   Object.keys(pl.items).forEach((id) => { const it = pl.items[id], e = els[id]; if (!e) return; e.style.transition = 'none'; pos(e, it.from, it.c); e.style.opacity = '0'; });
   introOn = true; b.classList.add('intro');
   const k = introK;
-  introT = setTimeout(() => {
+  const go = () => {
+    if (introGo !== go) return; introGo = null; // itération 50 : une seule fois (rideau passé d'un toucher)
     if (k !== introK || !G) { introOn = false; return; }
     drawPieces(core.snapshot(G), [], pl); sfx.land(pl);
     introT = setTimeout(() => { if (k !== introK) return; introOn = false; const bb = $('board'); if (bb) bb.classList.remove('intro'); }, pl.total + 40);
-  }, at);
+  };
+  introGo = go; introT = setTimeout(go, at);
 }
+function introNow() { if (introGo) { clearTimeout(introT); introGo(); } } // itération 50 : les pièces tombent tout de suite
 // itération 41 : mélange animé (vers le centre, puis vers la nouvelle place) ; instantané si animations réduites
 const MIX_IN = 'cubic-bezier(.55,0,.75,.35)', MIX_OUT = 'cubic-bezier(.2,.9,.3,1.2)';
 async function shuffleAnim(st) {
@@ -1869,7 +1872,7 @@ async function endLevel(won) {
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   on('eMap', () => { $('end').classList.remove('on'); stopRain(); stopStarSfx(); G = null; const c = celebNext; celebNext = null; showMapAfterWin(c, null); });
   on('eNext', () => { $('end').classList.remove('on'); stopRain(); stopStarSfx(); G = null; const c = celebNext; celebNext = null; showMapAfterWin(c, () => openLevel(n + 1)); });
-  on('eRetry', () => { $('end').classList.remove('on'); stopRain(); stopStarSfx(); goLevel(n); });
+  on('eRetry', () => { $('end').classList.remove('on'); stopRain(); stopStarSfx(); goLevel(n, true); }); // itération 50 : rideau court
   on('eMore', () => {
     if (!PR.buyMoves(S)) return;
     S.lives = Math.min(PR.MAX_LIVES, S.lives + 1); // la vie perdue est rendue : la partie continue
@@ -2118,8 +2121,8 @@ $('wIntro').addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { e.preventDefault(); const a = document.activeElement === $('wiGo') ? $('wiLater') : $('wiGo'); a.focus(); }
 });
 // ---------- rideau de transition carte → plateau ----------
-let curtainBusy = false;
-function goLevel(n) {
+let curtainBusy = false, curtainK = 0, curtainT = 0, curtainSkip = null;
+function goLevel(n, again) { // itération 50 : again = « Rejouer » depuis l'écran de fin
   if (curtainBusy) return;
   if (needWorldIntro(n)) { openWorldIntro(n); return; } // itération 23
   const Lx = P.level(n), first = (n - 1) % 10 === 0 && !S.stars[n];
@@ -2134,14 +2137,33 @@ function goLevel(n) {
   c.innerHTML = worldFirst ? worldCurtainHTML(n, Lx) : first
     ? '<img class="bb" src="' + ASSET('bimbim-joie') + '" alt=""><span class="k">Nouveau sous-monde</span><span class="t">' + esc(Lx.sub) + '</span><span class="s">Monde ' + esc(Lx.world) + '</span><span class="pcs">' + pcs + '</span>'
     : '<span class="k">Monde ' + esc(Lx.world) + ' · ' + esc(Lx.sub) + '</span><span class="t">Niveau ' + n + '</span><span class="s">' + esc(Lx.last ? 'Grande étape' : Lx.label) + '</span><span class="pcs">' + pcs + '</span>';
+  // itération 50 : sorte de rideau et durées (plus court pour un niveau ordinaire, encore plus pour rejouer)
+  const tk = FX && FX.curtainKind ? FX.curtainKind({ worldFirst: worldFirst, first: first, stars: S.stars[n] || 0, again: again === true }) : null;
+  const tp = tk ? FX.curtainPlan(tk) : null;
+  c.style.setProperty('--cin', (tp ? tp.inDur : 420) + 'ms'); c.style.setProperty('--cout', (tp ? tp.outDur : 420) + 'ms');
+  if (tp && tp.skipHint) { const sk = document.createElement('span'); sk.className = 'skip'; sk.textContent = 'Touche pour passer'; sk.setAttribute('aria-hidden', 'true'); c.style.setProperty('--cskip', tp.skipAt + 'ms'); c.appendChild(sk); }
+  if (tk) c.dataset.kind = tk; else c.removeAttribute('data-kind');
   c.className = worldFirst ? 'world on' : 'on';
   if (worldFirst) { [392, 523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle'), i * 140)); setTimeout(() => { [523, 784, 1046].forEach((f) => tone(f, 0.6, 'sine', 0.04)); buzz([20, 40, 30]); }, 700); emit('world-enter', { world: WORLD_KEY[Lx.world] || '' }); }
-  else if (first) { tone(523, 0.18, 'triangle'); setTimeout(() => tone(784, 0.24, 'triangle'), 160); } else tone(587, 0.12, 'triangle');
-  const hold = worldFirst ? 2400 : first ? 1500 : 650;
-  setTimeout(() => { startLevel(n, hold); }, 430); // itération 41 : les pièces tombent quand le rideau s'ouvre
-  setTimeout(() => { c.className = 'off'; }, 430 + hold);
-  setTimeout(() => { c.className = ''; c.innerHTML = ''; curtainBusy = false; }, 430 + hold + 450);
+  else if (first) { tone(523, 0.18, 'triangle'); setTimeout(() => tone(784, 0.24, 'triangle'), 160); } else if (tk === 'replay') tone(659, 0.08, 'triangle'); else tone(587, 0.1, 'triangle');
+  const tin = tp ? tp.inDur : 430, hold = tp ? tp.hold : worldFirst ? 2400 : first ? 1500 : 650, tout = tp ? tp.outDur : 420;
+  const k = ++curtainK, t0 = performance.now();
+  clearTimeout(curtainT); curtainSkip = null;
+  const close = () => { if (k !== curtainK) return; c.className = ''; c.innerHTML = ''; c.removeAttribute('data-kind'); curtainBusy = false; curtainSkip = null; };
+  const open = () => { if (k !== curtainK || c.className === 'off') return; clearTimeout(curtainT); curtainSkip = null; c.className = 'off'; curtainT = setTimeout(close, tout + 30); };
+  curtainT = setTimeout(() => {
+    if (k !== curtainK) return;
+    startLevel(n, hold); // itération 41 : les pièces tombent quand le rideau s'ouvre
+    // itération 50 : un toucher (ou Entrée, Espace, Échap) ouvre le rideau tout de suite
+    curtainSkip = () => { if (k !== curtainK || !tp || performance.now() - t0 < tp.skipAt) return false; introNow(); open(); return true; };
+    curtainT = setTimeout(open, hold);
+  }, tin);
 }
+$('curtain').addEventListener('pointerdown', (e) => { if (curtainSkip && curtainSkip()) e.preventDefault(); });
+document.addEventListener('keydown', (e) => {
+  if (!curtainBusy || !curtainSkip || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Escape')) return;
+  if (curtainSkip()) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 function openLevelOrMap(n) { show('mapScreen'); renderMap(); openLevel(n); }
 // ---------- itération 22 : rideau « Nouveau monde » ----------
 // Veille : Candy Crush ouvre chaque nouveau monde par un écran plein (nom, décor, personnage) avant le 1er niveau ;

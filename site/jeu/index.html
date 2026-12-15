@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.47.0">
+<meta name="bim-crash-version" content="0.48.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -344,8 +344,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .phead .av{width:64px;height:64px;flex:none;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--amb)}
 .phead h2{margin:0}
 #curtain{position:absolute;inset:0;z-index:35;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;text-align:center;padding:24px;background:radial-gradient(110% 60% at 50% 40%,rgba(255,255,255,.22),transparent 60%),var(--cc,#252B6B);clip-path:circle(0% at 50% 50%);pointer-events:none;visibility:hidden}
-#curtain.on{visibility:visible;pointer-events:auto;animation:irisIn .42s cubic-bezier(.6,0,.4,1) forwards}
-#curtain.off{visibility:visible;animation:irisOut .42s cubic-bezier(.6,0,.4,1) forwards}
+#curtain.on{visibility:visible;pointer-events:auto;animation:irisIn var(--cin,.42s) cubic-bezier(.6,0,.4,1) forwards}
+#curtain.off{visibility:visible;animation:irisOut var(--cout,.42s) cubic-bezier(.6,0,.4,1) forwards}
+#curtain .skip{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom,0px));font-size:13px;font-weight:700;opacity:0;animation:skipIn .3s ease-out var(--cskip,1s) forwards}
+@keyframes skipIn{to{opacity:.85}}
 @keyframes irisIn{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
 @keyframes irisOut{from{clip-path:circle(75% at 50% 50%)}to{clip-path:circle(0% at 50% 50%)}}
 #curtain .k{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.9}
@@ -867,7 +869,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.47.0"></script>
+<script src="jeu-1.js?v=0.48.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1073,13 +1075,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.47.0"></script>
-<script src="jeu-3.js?v=0.47.0"></script>
-<script src="jeu-4.js?v=0.47.0"></script>
-<script src="jeu-5.js?v=0.47.0"></script>
-<script src="jeu-6.js?v=0.47.0"></script>
-<script src="jeu-7.js?v=0.47.0"></script>
-<script src="jeu-8.js?v=0.47.0"></script>
-<script src="jeu-9.js?v=0.47.0"></script>
+<script src="jeu-2.js?v=0.48.0"></script>
+<script src="jeu-3.js?v=0.48.0"></script>
+<script src="jeu-4.js?v=0.48.0"></script>
+<script src="jeu-5.js?v=0.48.0"></script>
+<script src="jeu-6.js?v=0.48.0"></script>
+<script src="jeu-7.js?v=0.48.0"></script>
+<script src="jeu-8.js?v=0.48.0"></script>
+<script src="jeu-9.js?v=0.48.0"></script>
 </body>
 </html>
