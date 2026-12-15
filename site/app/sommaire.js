@@ -13,6 +13,7 @@
     ["plan", "Mon rythme pour garder", 3, (c) => c.id === "f-plan"],
     ["invest", "Mon profil d'investisseur", 4, (c) => c.id === "f-profil"],
     ["comptes", "Mes comptes et placements", 5, (c) => c.id === "f-univers"],
+    ["planchers", "Mes planchers", 4.5, (c) => c.classList.contains("pl-carte")],
     ["aide", "Aide et prise en main", 6, (c) => c.classList.contains("tuto-aide")],
     ["contact", "Nous contacter", 6.5, (c) => c.classList.contains("ct-carte")],
     ["avis", "Donner mon avis", 7, (c) => c.classList.contains("av-profil")],
@@ -31,6 +32,7 @@
       return push ? [h ? `Le soir à ${h.replace(":", " h ").replace(/ 00$/, "")}` : "", bilan ? "bilan du dimanche" : ""].filter(Boolean).join(" · ") : "Notification pas encore activée";
     }
     if (k === "avis") return carte.querySelector(".av-fixes") ? `${carte.querySelector(".av-fixes").getAttribute("aria-label")} · ${carte.querySelector(".small.muted")?.textContent || ""}` : "Pas encore donné";
+    if (k === "planchers") { const n = carte.querySelectorAll(".pl-l li").length; return n ? `${n} titre${n > 1 ? "s" : ""} suivi${n > 1 ? "s" : ""} · automatique par défaut` : "Automatiques, sur chaque action détenue"; }
     if (k === "aide") return "Visite guidée, portrait, glossaire";
     if (k === "contact") return "Une question, un problème, une idée · WhatsApp";
     if (k === "demo") return "Démonstration uniquement";

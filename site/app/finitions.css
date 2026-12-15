@@ -1255,3 +1255,9 @@ li[data-pos] { position: relative; padding-top: 52px !important; }
 .div-date b { display: block; font-size: 1.1rem; }
 .div-m { flex: 1 1 auto; display: grid; gap: 2px; min-width: 0; }
 .div-recus li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
+/* B2 : planchers (automatique par défaut, personnalisé en exception) */
+.pl-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--accent-soft); color: var(--brand, #1B2768); }
+.pl-badge.perso { background: #FDEAD7; color: #93370D; }
+.pl-dlg label { display: grid; gap: 6px; font-size: .9rem; color: var(--muted); }
+.pl-saisie { display: flex; align-items: center; gap: 8px; } .pl-saisie input { flex: 1 1 auto; min-width: 0; font-size: 1.1rem; } .pl-saisie b { color: var(--text); }
+.pl-l li { display: flex; align-items: center; gap: 10px; } .pl-l .main { flex: 1 1 auto; min-width: 0; }

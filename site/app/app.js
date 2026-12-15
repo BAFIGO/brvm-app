@@ -466,7 +466,13 @@
       // Prise en main : événements pour les indicateurs de la console (tutoriel.sql) ; sans effet si la table manque
       evenementTutoriel: async (evenement, etape) => { await sb.from("tutoriel_evenements").insert({ evenement, etape }); },
       // Alertes des positions (vue v_alertes_positions, fichier alertes.sql) : erreur si la vue n'est pas installée → rubrique masquée
-      alertes: async () => r(await sb.from("v_alertes_positions").select("classe_actif,ticker,alerte,motif,plancher,jours_echeance,perf_pct,dernier_cours")),
+      alertes: async () => {                     // plancher_source : migration B2 ; sans elle, la vue d'avant
+        const q = await sb.from("v_alertes_positions").select("classe_actif,ticker,alerte,motif,plancher,plancher_source,jours_echeance,perf_pct,dernier_cours");
+        return q.error ? r(await sb.from("v_alertes_positions").select("classe_actif,ticker,alerte,motif,plancher,jours_echeance,perf_pct,dernier_cours")) : q.data; },
+      // B2 : planchers fixés par l'utilisateur (RLS : chacun les siens ; création réservée à Investisseur)
+      planchersPerso: async () => r(await sb.from("planchers_perso").select("ticker,plancher,modifie_le").order("ticker")),
+      fixerPlancher: async (ticker, plancher) => r(await sb.from("planchers_perso").upsert({ ticker, plancher, modifie_le: new Date().toISOString() }, { onConflict: "user_id,ticker" })),
+      plancherAuto: async (ticker) => r(await sb.from("planchers_perso").delete().eq("ticker", ticker)),
       // Abonnements (abonnements.sql) : formule, quotas, demandes, parrainage
       maFormule: async () => { const { data, error } = await sb.rpc("ma_formule"); if (error) throw error; return data; },
       demanderAbonnement: async (d) => r(await sb.from("abonnement_demandes").insert(d)),
@@ -592,6 +598,8 @@
         .map(([gestionnaire, distributeurs], i) => ({ gestionnaire, distributeurs, sgo_directe: true, confirme: false, pays: ["CI", "SN", "CI", "BF", "CI", "TG"][i] })),
       titresPays: async () => [],
       operations: async () => (await load()).operations.slice(),
+      planchersPerso: async () => [...PERSO_DEMO.entries()].map(([ticker, plancher]) => ({ ticker, plancher })),
+      fixerPlancher: async (t, v) => { PERSO_DEMO.set(t, v); }, plancherAuto: async (t) => { PERSO_DEMO.delete(t); },
       dividendes: async () => {                    // démo : un dividende détaché non noté et deux annoncés sur les titres détenus
         const L = replay(S.ops).positions.filter((p) => p.quantite > 0 && /^[A-Z]{4}$/.test(p.code)).slice(0, 3), j = (n) => addDays(today(), n);
         return L.map((p, k) => k === 0 ? { code: p.code, ex_date: j(-40), paiement: j(-33), montant: 650 }
@@ -1554,9 +1562,10 @@
     S.alertesCle = cleJournal();
     try {
       const rows = (await api.alertes()) || [];
+      S.planchers = new Map(rows.filter((a) => a.classe_actif === "ACTION" || !a.classe_actif).map((a) => [a.ticker, a]));   // B2 : tous les planchers, même sans alerte
       S.alertes = rows.filter((a) => a.alerte && a.alerte !== "OK")
         .sort((a, b) => (NIVEAUX[a.alerte]?.o || 9) - (NIVEAUX[b.alerte]?.o || 9) || String(a.ticker).localeCompare(b.ticker));
-    } catch (e) { S.alertes = null; }                                  // vue pas encore installée → rien n'est affiché
+    } catch (e) { S.alertes = null; S.planchers = null; }              // vue pas encore installée → rien n'est affiché
     S.alertesMap = new Map((S.alertes || []).map((a) => [a.ticker, a]));
   }
   // En mode simulation, le moteur ne « recommande » rien
@@ -1587,18 +1596,20 @@
     return ` <button type="button" class="al-btn al-${n.c}" data-alerte="${esc(a.ticker)}" aria-label="Alerte : ${esc(n.t)}. Voir le détail"><span class="al-pt" aria-hidden="true"></span>${esc(n.t)}</button>`;
   }
   // Démo : quelques alertes calculées sur les données fictives (même logique simplifiée que la vue)
+  const PERSO_DEMO = new Map();
   function alertesDemo() {
     const out = [];
     for (const p of replay(S.ops).positions) {
       const [cat, r] = S.lignesMk?.get(p.code) || [];
       if (cat === "actions" && ok(r.cours)) {
-        const plancher = p.pru * 0.85;                           // la vue suit aussi le plus haut depuis l'achat
-        if (r.cours <= plancher) out.push({ ticker: p.code, alerte: "ORANGE", plancher, motif: `Clôture sous le plancher (${N(plancher)}) : à confirmer à la prochaine séance` });
-        else if (r.cours <= plancher * 1.05) out.push({ ticker: p.code, alerte: "JAUNE", plancher, motif: `Moins de 5 % au-dessus du plancher (${N(plancher)}) : vigilance` });
-        else if (ok(r.objectif) && r.cours >= r.objectif) out.push({ ticker: p.code, alerte: "VERT", plancher, motif: `Objectif atteint (${N(r.objectif)}) : prise de bénéfice partielle possible` });
+        const perso = PERSO_DEMO.get(p.code), plancher = perso ?? p.pru * 0.85, plancher_source = perso ? "perso" : "auto";   // la vue suit aussi le plus haut
+        if (r.cours <= plancher) out.push({ ticker: p.code, alerte: "ORANGE", plancher, plancher_source, motif: `Clôture sous le plancher (${N(plancher)}) : à confirmer à la prochaine séance` });
+        else if (r.cours <= plancher * 1.05) out.push({ ticker: p.code, alerte: "JAUNE", plancher, plancher_source, motif: `Moins de 5 % au-dessus du plancher (${N(plancher)}) : vigilance` });
+        else if (ok(r.objectif) && r.cours >= r.objectif) out.push({ ticker: p.code, alerte: "VERT", plancher, plancher_source, motif: `Objectif atteint (${N(r.objectif)}) : prise de bénéfice partielle possible` });
+        else out.push({ ticker: p.code, classe_actif: "ACTION", alerte: "OK", plancher, plancher_source, motif: "Rien à signaler", dernier_cours: r.cours });
       } else if (cat === "obligations" && r.echeance) {
         const j = Math.round((new Date(r.echeance) - new Date()) / 864e5);
-        if (j <= 90) out.push({ ticker: p.code, alerte: "BLEU", jours_echeance: j, motif: `Échéance dans ${j} jours : préparer le réinvestissement` });
+        if (j <= 90) out.push({ ticker: p.code, classe_actif: "OBLIGATION", alerte: "BLEU", jours_echeance: j, motif: `Échéance dans ${j} jours : préparer le réinvestissement` });
       }
     }
     const act = replay(S.ops).positions.find((p) => S.classes.get(p.code) === "actions");
@@ -1855,9 +1866,10 @@
         h += `<li id="pos-${esc(p.code)}" data-pos="${esc(p.code)}"${al ? ` class="a-al al-${NIVEAUX[al.alerte]?.c || "info"}"` : ""}>
           <details class="pos-menu"><summary aria-label="Actions pour ${nomP}">⋯</summary><div class="pos-menu-l">
             <button type="button" class="pos-menu-b" data-op-titre="${esc(p.code)}" data-op-type="VENTE"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Noter une opération</button>
+            ${S.actions?.get(p.code) ? `<button type="button" class="pos-menu-b" data-plancher="${esc(p.code)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17h16M7 13l3-3 3 2 4-5"/></svg>Mon plancher</button>` : ""}
             <button type="button" class="pos-menu-b epingler" data-epingler="${esc(p.code)}" aria-pressed="${ep1}" aria-label="${ep1 ? "Retirer des épinglés" : "Épingler dans le menu"} : ${nomP}">${ICONE_EPINGLE}<span>${ep1 ? "Épinglé" : "Épingler"}</span></button></div></details>
           <a href="#marche" class="pos-voir" data-pos-voir="${esc(p.code)}" aria-label="${nomP} : voir sa fiche au Marché"><div class="main"><div class="name">${mq(p.code)}${esc(S.names.get(p.code) || p.code)}</div>
-          <div class="sub">${esc(p.code)} · ${N(p.quantite)} à ${F(p.pru)}${ok(al?.plancher) ? ` · plancher ${F(al.plancher)}` : ""}</div>
+          <div class="sub">${esc(p.code)} · ${N(p.quantite)} à ${F(p.pru)}${(() => { const pl = S.planchers?.get(p.code) || al; return ok(pl?.plancher) ? ` · ${pl.plancher_source === "perso" ? "mon plancher" : "plancher"} ${F(pl.plancher)}` : ""; })()}</div>
           <div class="sub etats">${al ? pastille(al) : chip(d)}${p.coursDu ? `<span class="small muted">dernier cours connu : ${D(p.coursDu)}</span>` : ""}${p.sansCours ? `<span class="small muted">pas de cours : compté à son prix d'achat</span>` : ""}</div></div>
           <div class="right num"><b>${F(p.valeur)}</b><div class="sub ${cls(p.pv)}">${ok(p.pv) ? F(p.pv) + " · " + P(p.pv / p.cout) : "cours inconnu"}</div></div></a></li>`;
       }
@@ -3063,12 +3075,14 @@
           ${DEMO ? "" : `<button class="btn link small" id="logout-partout">Me déconnecter de tous mes appareils</button>`}</div>
         ${DEMO ? "" : `<p class="small muted">Téléphone perdu, ordinateur partagé : « tous mes appareils » ferme aussi les sessions ouvertes ailleurs, en moins d'une heure.</p>`}
       </div>
+      ${S.ops.some((o) => o.type === "ACHAT") ? `<div class="card pl-carte"><h2>Mes planchers</h2><div class="pl-liste"><p class="small muted">Chargement…</p></div></div>` : ""}
       <div class="card pr-docs"><h2>Documents légaux</h2><ul class="pr-docs-l">${[["cgu", "Conditions d'utilisation"], ["confidentialite", "Politique de confidentialité"],
           ["mentions", "Mentions légales"], ["avertissement", "Avertissement sur les risques"]].map(([k, nom]) => S.docs?.[k]
           ? `<li><button type="button" class="btn link" data-pr-doc="${k}">${esc(S.docs[k].titre || nom)}</button></li>`
           : `<li><span class="muted">${nom} · bientôt disponible</span></li>`).join("")}</ul></div>
       <div class="pr-sortie"><button type="button" class="btn pr-deco" data-pr-deco="">${DEMO ? "Quitter la démo" : "Se déconnecter"}</button></div>`;
     v.querySelectorAll("[data-pr-doc]").forEach((b) => b.addEventListener("click", () => { const d = S.docs?.[b.dataset.prDoc]; if (d) showCgu(d, false); }));
+    remplirPlanchers(v);
     $("[data-pr-deco]", v)?.addEventListener("click", () => $("#logout", v)?.click());
     const f = $("#f-profil", v);
     f.addEventListener("submit", async (ev) => {
@@ -3660,7 +3674,8 @@
     else if (b.dataset.alerte !== undefined) {
       const a = S.alertesMap?.get(b.dataset.alerte);
       if (a) showInfo(`${S.names.get(a.ticker) || a.ticker} : ${NIVEAUX[a.alerte]?.t || a.alerte}`,
-        `<p>${esc(motifAlerte(a.motif))}</p>${ok(a.plancher) ? `<p class="small muted">Plancher suiveur : ${F(a.plancher)}. Il monte avec le plus haut cours atteint depuis l'achat et ne redescend jamais.</p>` : ""}
+        `<p>${esc(motifAlerte(a.motif))}</p>${ok(a.plancher) ? (a.plancher_source === "perso" ? `<p class="small muted">Votre plancher : ${F(a.plancher)}, fixé par vous. Il remplace le plancher automatique pour ce titre.</p>`
+          : `<p class="small muted">Plancher automatique : ${F(a.plancher)}. Il monte avec le plus haut cours atteint depuis l'achat et ne redescend jamais.</p>`) : ""}
         <p class="small muted">Une alerte est un signal à examiner, jamais une vente automatique. ${AVERT()}</p>`);
     }
     else if (b.dataset.op !== undefined) openOp(b.dataset.op ? { type: b.dataset.op } : {});
@@ -3925,6 +3940,50 @@
     remplir();
   }
   document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-dividendes]")) ouvrirDividendes(); });
+
+  // ---------------------------------------------------------------- B2 : planchers (validé le 15/12/2026 avec réserve)
+  // La règle : le plancher automatique (plancher suiveur de la vue v_alertes_positions), suivi en permanence.
+  // L'exception : un plancher fixé par l'utilisateur pour un titre (table planchers_perso), qui remplace l'automatique.
+  async function rafraichirAlertes() { try { await chargerAlertes(); } catch (e) { /* rien */ } render(); }
+  function ouvrirPlancher(code) {
+    const al = S.planchers?.get(code) || S.alertesMap?.get(code), perso = al?.plancher_source === "perso", invest = acces(2);
+    const val = ok(al?.plancher) ? F(al.plancher) : "pas encore calculé (après la prochaine séance)";
+    showInfo(`Mon plancher · ${S.names.get(code) || code}`, `<div class="pl-dlg" data-pl-code="${esc(code)}">
+      <p><span class="pl-badge ${perso ? "perso" : ""}">${perso ? "Fixé par vous" : "Automatique"}</span></p>
+      <p>${perso ? "Votre plancher" : "Plancher automatique"} : <b>${val}</b></p>
+      <p class="small muted">${perso ? "Il remplace le plancher automatique pour ce titre, tant que vous le gardez."
+        : "Suivi en permanence. Il monte avec le plus haut cours atteint depuis votre achat et ne redescend jamais. Une alerte apparaît quand le cours de clôture passe dessous."}</p>
+      ${invest ? `<label>Me prévenir si le cours passe sous<span class="pl-saisie"><input type="number" inputmode="numeric" min="1" step="1" name="pl" value="${perso ? Math.round(al.plancher) : ""}" placeholder="Prix en F"><b>F</b></span></label>
+        <p class="msg" role="alert"></p>
+        <div class="actions">${perso ? `<button type="button" class="btn" data-pl-auto>Revenir à l'automatique</button>` : ""}<button type="button" class="btn primary" data-pl-ok>${perso ? "Enregistrer" : "Fixer mon propre plancher"}</button></div>`
+        : verrou(2, "Fixer votre propre plancher sur un titre")}</div>`);
+  }
+  async function remplirPlanchers(v) {
+    const z = $(".pl-liste", v); if (!z) return;
+    try { if (!S.planchers) await chargerAlertes(); } catch (e) { /* rien */ }
+    const L = [...(S.planchers?.values() || [])].sort((a, b) => String(a.ticker).localeCompare(b.ticker));
+    z.innerHTML = L.length ? `<ul class="list pl-l">${L.map((a) => `<li><div class="main"><b>${esc(a.ticker)} · ${a.plancher_source === "perso" ? "mon plancher" : "automatique"} ${ok(a.plancher) ? F(a.plancher) : "–"}</b>
+        <div class="sub">${a.alerte === "ORANGE" || a.alerte === "ROUGE" ? `Franchi · ${esc(motifAlerte(a.motif))}` : `Suivi actif${ok(a.dernier_cours) ? ` · cours ${F(a.dernier_cours)}` : ""}`}</div></div>
+        <button type="button" class="btn small" data-plancher="${esc(a.ticker)}">${a.plancher_source === "perso" ? "Modifier" : "Personnaliser"}</button></li>`).join("")}</ul>
+        <p class="small muted">Chaque titre est suivi avec son plancher automatique. Vous pouvez fixer le vôtre sur un titre : il remplace l'automatique.</p>`
+      : `<p class="small muted">Les planchers apparaissent après la prochaine séance pour les actions que vous détenez.</p>`;
+  }
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest?.("button"); if (!b) return;
+    if (b.dataset.plancher) { document.querySelectorAll("details.pos-menu[open]").forEach((d) => (d.open = false)); return ouvrirPlancher(b.dataset.plancher); }
+    const box = b.closest(".pl-dlg"); if (!box) return;
+    const code = box.dataset.plCode, msg = $(".msg", box);
+    try {
+      if (b.hasAttribute("data-pl-auto")) { await api.plancherAuto(code); $("#dlg-info").close(); toast("Plancher automatique rétabli."); return rafraichirAlertes(); }
+      if (b.hasAttribute("data-pl-ok")) {
+        const n = Math.round(+$('[name="pl"]', box).value || 0);
+        if (!(n > 0)) { msg.textContent = "Indiquez un prix en F."; return; }
+        await api.fixerPlancher(code, n); $("#dlg-info").close();
+        toast("Votre plancher est enregistré.", { detail: `${S.names.get(code) || code} : alerte si la clôture passe sous ${F(n)}.` });
+        return rafraichirAlertes();
+      }
+    } catch (e) { msg.textContent = "Impossible : " + (e.message || e); }
+  });
 
   function exporterJournal() {
     const cols = ["date", "type", "ticker", "quantite", "prix", "frais", "montant", "note"];
