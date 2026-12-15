@@ -1839,7 +1839,7 @@ function cauriRain() {
 // « Rejouer » le bouton principal. À la victoire, chaque étoile sonne au moment où elle s'allume.
 // Sécurité : textes construits à partir des données du jeu uniquement (noms échappés, nombres entiers).
 function goalState(x) {
-  const total = Math.max(1, x.n | 0), done = Math.max(0, Math.min(total, x.done | 0));
+  const total = Math.max(1, x.n | 0), done = (x.n | 0) <= 0 ? total : Math.max(0, Math.min(total, x.done | 0)); // itération 55 : n = 0 → déjà atteint (niveau 19)
   return { total: total, done: done, left: total - done };
 }
 function pctDone(g) { // chaque objectif pèse autant ; jamais 100 % sur un échec
@@ -1931,7 +1931,53 @@ function winCount(score, stars) {
   };
 }
 $('end').addEventListener('pointerdown', (e) => { if (winSkip && !(e.target && e.target.closest && e.target.closest('button'))) winSkip(); });
-function stopStarSfx() { starSfxT.forEach(clearTimeout); starSfxT = []; cancelAnimationFrame(countT); winSkip = null; $('end').classList.remove('counting'); $('endStars').classList.remove('count'); } // itération 53
+function stopStarSfx() { starSfxT.forEach(clearTimeout); starSfxT = []; cancelAnimationFrame(countT); winSkip = null; $('end').classList.remove('counting'); $('endStars').classList.remove('count'); failStop(); } // itérations 53 et 55
+// ---------- itération 55 : écran d'échec, l'objectif le plus proche mis en avant ----------
+// Veille : Candy Crush (l'objectif qui manque en grand, avec son nombre, avant « Continuer ») ; Royal Match (objectifs
+// restants en grand, l'offre « Play On » brille). Le plan vient de BimCrash.effets ; un toucher termine (winSkip).
+// Sécurité : éléments créés par createElement, icône copiée (cloneNode) de la ligne déjà affichée, textes par
+// textContent à partir des données du jeu ; nombres du plan vérifiés. Aucun HTML construit.
+let failT = [];
+function failStop() {
+  failT.forEach(clearTimeout); failT = [];
+  const f = $('endFocus'); if (f) { f.hidden = true; f.className = 'failFocus'; while (f.firstChild) f.firstChild.remove(); }
+  $('end').classList.remove('failing');
+  const m = $('eMore'); if (m) m.classList.remove('offer');
+}
+function failShow() {
+  failStop();
+  const f = $('endFocus'), end = $('end'), more = $('eMore'), ci = closestGoal(G);
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const goals = G.goals.map((x) => { const q = goalState(x); return { done: q.done, total: q.total }; });
+  const pl = FX && FX.failPlan ? FX.failPlan(goals, { offer: !!more }) : null;
+  if (!f || !pl || pl.focus !== ci || !num(pl.from) || !num(pl.to)) return; // comme avant (0.52)
+  const x = G.goals[pl.focus], row = document.querySelectorAll('#endGains .prog')[pl.focus], ico = row && row.querySelector('img, .ico');
+  const ic = document.createElement('span'); ic.className = 'fIco'; if (ico) ic.appendChild(ico.cloneNode(true));
+  const nb = document.createElement('b'); nb.className = 'fN';
+  const lb = document.createElement('span'); lb.className = 'fL';
+  const label = 'Plus que ' + pl.to + ' !'; // l'icône dit quoi, le grand nombre dit combien
+  f.append(ic, nb, lb); f.hidden = false;
+  // barres des objectifs : l'une après l'autre (la page les fait grandir juste après)
+  const bars = document.querySelectorAll('#endGains .pb i.grow');
+  pl.bars.forEach((b) => { const e = bars[b.i]; if (e && num(b.delay) && num(b.dur)) e.style.transition = 'width ' + b.dur + 'ms cubic-bezier(.2,.8,.3,1) ' + b.delay + 'ms'; });
+  const tick = (v) => { nb.textContent = String(v); nb.classList.remove('tk'); void nb.offsetWidth; nb.classList.add('tk'); };
+  const offer = () => { if (more && pl.offer) { more.style.setProperty('--op', pl.offer.pulse + 'ms'); more.style.setProperty('--on', String(pl.offer.n)); more.classList.add('offer'); } };
+  const finish = () => {
+    failT.forEach(clearTimeout); failT = []; winSkip = null; end.classList.remove('failing');
+    f.classList.remove('in'); nb.classList.remove('tk'); nb.textContent = String(pl.to); lb.textContent = label; offer();
+  };
+  if (RM()) { finish(); return; } // animations réduites : état final d'un coup, sans son
+  nb.textContent = String(pl.from); lb.textContent = leftName(L, x, pl.from);
+  f.style.setProperty('--fi', pl.inDur + 'ms'); f.style.setProperty('--fp', pl.blink.period + 'ms'); f.style.setProperty('--fn', String(pl.blink.n));
+  f.classList.add('in'); end.classList.add('failing');
+  pl.ticks.forEach((t) => { if (num(t.v) && num(t.at)) failT.push(setTimeout(() => tick(t.v), t.at)); });
+  failT.push(setTimeout(() => { lb.textContent = label; f.classList.add('blink'); }, pl.blink.at));
+  if (pl.offer) failT.push(setTimeout(offer, pl.offer.at));
+  pl.sounds.forEach((s) => { if ([s.f, s.at, s.d, s.v].every(num) && (s.type === 'sine' || s.type === 'triangle')) failT.push(setTimeout(() => tone(s.f, s.d, s.type, s.v), s.at)); });
+  failT.push(setTimeout(() => { winSkip = null; end.classList.remove('failing'); }, pl.total));
+  const t0 = performance.now();
+  winSkip = () => { if (performance.now() - t0 >= pl.skipMin) finish(); }; // un toucher : tout de suite l'état final
+}
 function starSounds(g, stars) { // une note qui monte par étoile, au moment où elle s'allume, puis un accord final
   stopStarSfx();
   if (RM() || stars < 1) { sfx.win(); return; }
@@ -2110,6 +2156,7 @@ async function endLevel(won) {
   }
   $('endGains').innerHTML = html;
   $('endBtns').innerHTML = btns;
+  if (!won) failShow(); // itération 55 : l'objectif le plus proche en grand, compteur qui descend
   $('end').classList.add('on');
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#endGains .pb i.grow').forEach((b) => { b.style.width = (+b.dataset.w || 0) + '%'; })));
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
@@ -2120,7 +2167,7 @@ async function endLevel(won) {
     if (!PR.buyMoves(S)) return;
     S.lives = Math.min(PR.MAX_LIVES, S.lives + 1); // la vie perdue est rendue : la partie continue
     S.serie = serieBefore; if (S.stats[n] && S.stats[n].a > 0) S.stats[n].a--; // la série est sauvée
-    save(); extraUsed = true; core.addMoves(G, 5); $('end').classList.remove('on'); renderHud(); say('5 coups de plus. À toi !'); armIdle();
+    failStop(); save(); extraUsed = true; core.addMoves(G, 5); $('end').classList.remove('on'); renderHud(); say('5 coups de plus. À toi !'); armIdle();
   });
   $('end').scrollTop = 0;
   { const fb = document.querySelector('#endBtns .btn:last-child'); if (fb) fb.focus({ preventScroll: true }); }

@@ -11,6 +11,7 @@
  *  étoiles de la barre de score qui s'allument (itération 52, 0.50.0).
  *  écran de victoire : étoiles qui se posent pendant que le score défile (itération 53, 0.51.0).
  *  carte : le chemin se dessine sous les pas de l'avatar, le niveau suivant s'illumine (itération 54, 0.52.0).
+ *  écran d'échec : l'objectif le plus proche mis en avant, compteur qui descend (itération 55, 0.53.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -671,8 +672,68 @@
     return p;
   }
   /* } chemin54 */
+  /* echec55 { */
+  // itération 55 (0.53.0) : écran d'échec, l'objectif le plus proche est mis en avant (Candy Crush : l'objectif qui
+  // manque en grand avant « Continuer » ; Royal Match : objectifs restants en grand, offre « Play On » qui brille).
+  // Durées en ms. Sons plus doux que le son d'échec de la page (sinus 0,05) : jamais au-dessus de 0,03.
+  var FAIL = {
+    max: 4, maxN: 999, focusAt: 240, inDur: 320, count: [520, 1100], perStep: 70, ticks: 12,
+    blink: { gap: 140, n: 2, period: 440 },
+    bars: { delay: 320, stagger: 150, dur: 900 },
+    offer: { gap: 180, pulse: 1400, n: 2 },
+    skipMin: 250, maxTotal: 3600,
+    sound: { tick: 783.99, tickDur: 0.05, tickVol: 0.012, tickMax: 6, blink: [659.25, 587.33], blinkDur: 0.2, blinkVol: 0.025,
+             offer: [523.25, 783.99], offerGap: 110, offerDur: 0.22, offerVol: 0.03 }
+  };
+  function failGoal(x) {
+    return !!x && typeof x === 'object' && typeof x.done === 'number' && typeof x.total === 'number' && Math.floor(x.done) === x.done && Math.floor(x.total) === x.total &&
+      x.total >= 1 && x.total <= FAIL.maxN && x.done >= 0 && x.done <= x.total;
+  }
+  /** failFocus(goals) → indice de l'objectif non atteint le plus avancé (à égalité : le moins de pièces restantes),
+   *  -1 si tous sont atteints ou si l'entrée est invalide. goals = [{ done, total }] (1 à 4, entiers). */
+  function failFocus(goals) {
+    if (!Array.isArray(goals) || !goals.length || goals.length > FAIL.max || !goals.every(failGoal)) return -1;
+    var best = -1, br = 0, bl = 0;
+    for (var i = 0; i < goals.length; i++) {
+      var q = goals[i], left = q.total - q.done, r = q.done / q.total;
+      if (!left) continue;
+      if (best < 0 || r > br || (r === br && left < bl)) { best = i; br = r; bl = left; }
+    }
+    return best;
+  }
+  /** failPlan(goals, { offer }) → { focus, from, to, inAt, inDur, ticks: [{ v, at }], countEnd, blink: { at, n, period },
+   *  bars: [{ i, w, delay, dur }], offer: { at, pulse, n } | null, sounds: [{ f, at, d, v, type }], skipMin, total }
+   *  ou null (entrée invalide ou aucun objectif manquant). offer seulement si opts.offer === true. */
+  function failPlan(goals, opts) {
+    var focus = failFocus(goals);
+    if (focus < 0) return null;
+    var S = FAIL.sound, q = goals[focus], from = q.total, to = q.total - q.done, steps = from - to, i;
+    var dur = Math.min(FAIL.count[1], Math.max(FAIL.count[0], steps * FAIL.perStep));
+    var start = FAIL.focusAt + FAIL.inDur, K = Math.min(FAIL.ticks, steps);
+    var p = { focus: focus, from: from, to: to, inAt: FAIL.focusAt, inDur: FAIL.inDur, ticks: [], countEnd: start, blink: null, bars: [], offer: null, sounds: [], skipMin: FAIL.skipMin, total: 0 };
+    for (i = 1; i <= K; i++) { // ease-out : les valeurs défilent vite au début, puis ralentissent
+      var u = i / K, at = start + Math.round(dur * (1 - Math.sqrt(1 - u)));
+      p.ticks.push({ v: from - Math.round(steps * u), at: at });
+    }
+    if (K) p.countEnd = p.ticks[K - 1].at;
+    var tickSounds = p.ticks.slice(Math.max(0, K - S.tickMax)); // seulement les dernières valeurs : un petit cliquetis
+    for (i = 0; i < tickSounds.length; i++) p.sounds.push({ f: S.tick, at: tickSounds[i].at, d: S.tickDur, v: S.tickVol, type: 'sine' });
+    p.blink = { at: p.countEnd + FAIL.blink.gap, n: FAIL.blink.n, period: FAIL.blink.period };
+    for (i = 0; i < S.blink.length; i++) p.sounds.push({ f: S.blink[i], at: p.blink.at + i * FAIL.blink.period, d: S.blinkDur, v: S.blinkVol, type: 'sine' });
+    for (i = 0; i < goals.length; i++) p.bars.push({ i: i, w: Math.round(goals[i].done / goals[i].total * 100), delay: FAIL.bars.delay + i * FAIL.bars.stagger, dur: FAIL.bars.dur });
+    var end = Math.max(p.blink.at + FAIL.blink.n * FAIL.blink.period, FAIL.bars.delay + (goals.length - 1) * FAIL.bars.stagger + FAIL.bars.dur);
+    if (opts && opts.offer === true) {
+      p.offer = { at: p.blink.at + FAIL.blink.n * FAIL.blink.period + FAIL.offer.gap, pulse: FAIL.offer.pulse, n: FAIL.offer.n };
+      for (i = 0; i < S.offer.length; i++) p.sounds.push({ f: S.offer[i], at: p.offer.at + i * S.offerGap, d: S.offerDur, v: S.offerVol, type: 'triangle' });
+      end = Math.max(end, p.offer.at); // le bouton continue de briller (CSS), l'écran est déjà lisible
+    }
+    for (i = 0; i < p.sounds.length; i++) end = Math.max(end, p.sounds[i].at + Math.round(p.sounds[i].d * 1000));
+    p.total = end; // ≤ FAIL.maxTotal pour toute entrée valide (compteur ≤ count[1], au plus 2 clignotements)
+    return p;
+  }
+  /* } echec55 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, VERSION: '0.52.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, VERSION: '0.53.0' };
 });

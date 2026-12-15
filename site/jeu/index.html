@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.52.0">
+<meta name="bim-crash-version" content="0.53.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -587,6 +587,22 @@ svg.chemin .cPas{transform-box:fill-box;transform-origin:center}
 .gerbe i.gRay{width:6px;height:22px;margin:-11px 0 0 -3px;border-radius:3px;background:linear-gradient(#FFF4C2,#FFC53D)}
 .gerbe i.gSpk{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:radial-gradient(circle,#FFFFFF,#FFD54F 60%,#F6A623)}
 @media (prefers-reduced-motion:reduce){.cClip,svg.chemin{display:none}}
+/* itération 55 : écran d'échec, l'objectif le plus proche en grand */
+.failFocus{display:flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;max-width:min(100%,300px);margin:2px auto 8px;padding:8px 16px 8px 10px;border-radius:18px;background:linear-gradient(180deg,#FFF8EA,#FFE7B8);box-shadow:0 0 0 2px #F6B23C,0 4px 0 #E0A040}
+.failFocus[hidden]{display:none}
+.failFocus .fIco{flex:none;width:52px;height:52px;display:grid;place-items:center}
+.failFocus .fIco img,.failFocus .fIco .ico{width:52px;height:52px;border-radius:14px;font-size:32px;display:grid;place-items:center}
+.failFocus .fN{flex:none;min-width:1.3em;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-weight:800;font-size:40px;line-height:1;color:#E8902A;text-align:center;font-variant-numeric:tabular-nums}
+.failFocus .fL{font-weight:800;font-size:15px;line-height:1.2;color:#7A4A06;text-align:left;min-width:0;overflow-wrap:anywhere}
+.failFocus.in{animation:fIn var(--fi,320ms) cubic-bezier(.2,.9,.3,1.3) both}
+.failFocus .fN.tk{animation:fTick .16s ease-out}
+.failFocus.blink .fN,.failFocus.blink .fL{animation:fBlink var(--fp,440ms) ease-in-out var(--fn,2)}
+@keyframes fIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+@keyframes fTick{50%{transform:scale(1.16)}}
+@keyframes fBlink{50%{color:#D6453D;transform:scale(1.12)}}
+#endBtns #eMore.offer{animation:offerGlow var(--op,1400ms) ease-in-out var(--on,2)}
+@keyframes offerGlow{0%,100%{transform:none}50%{transform:scale(1.03);box-shadow:0 4px 0 #B86A0A,0 0 0 5px rgba(255,197,61,.5),0 0 18px 6px rgba(255,197,61,.55)}}
+@media (prefers-reduced-motion:reduce){.failFocus.in,.failFocus .fN.tk,.failFocus.blink .fN,.failFocus.blink .fL,#endBtns #eMore.offer{animation:none}}
 
 /* ---------- itération 14 : carte d'après la maquette « 1 · La carte » ---------- */
 #mapWrap{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;
@@ -917,7 +933,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.52.0"></script>
+<script src="jeu-1.js?v=0.53.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1040,6 +1056,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
       <div class="endMeter" id="endMeter" aria-hidden="true" hidden><i id="endMeterBar"></i></div>
       <div id="endRecord"></div>
       <div class="near" id="endNear" aria-hidden="true"></div>
+      <div class="failFocus" id="endFocus" aria-hidden="true" hidden></div>
       <p id="endP"></p>
       <div class="goalsOk" id="endGoals"></div>
       <div class="gains" id="endGains"></div>
@@ -1124,13 +1141,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.52.0"></script>
-<script src="jeu-3.js?v=0.52.0"></script>
-<script src="jeu-4.js?v=0.52.0"></script>
-<script src="jeu-5.js?v=0.52.0"></script>
-<script src="jeu-6.js?v=0.52.0"></script>
-<script src="jeu-7.js?v=0.52.0"></script>
-<script src="jeu-8.js?v=0.52.0"></script>
-<script src="jeu-9.js?v=0.52.0"></script>
+<script src="jeu-2.js?v=0.53.0"></script>
+<script src="jeu-3.js?v=0.53.0"></script>
+<script src="jeu-4.js?v=0.53.0"></script>
+<script src="jeu-5.js?v=0.53.0"></script>
+<script src="jeu-6.js?v=0.53.0"></script>
+<script src="jeu-7.js?v=0.53.0"></script>
+<script src="jeu-8.js?v=0.53.0"></script>
+<script src="jeu-9.js?v=0.53.0"></script>
 </body>
 </html>
