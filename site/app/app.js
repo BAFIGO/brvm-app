@@ -3518,7 +3518,7 @@
     cfMode = mode;
     fcf.reset();
     fcf.date.value = today();
-    $(".msg", fcf).textContent = "";
+    delete $(".msg", fcf).dataset.solde; montrerMsgCoffre("");
     const verser = mode === "verser", m = +ep.plan?.montant || 0;
     $("#dlg-coffre-title").textContent = verser ? (window.BafiBudget?.mode?.() === "simple" ? "Je garde" : "J'ai épargné") : mode === "reprendre" ? "J'ai repris de mon épargne" : "J'ai envoyé à ma SGI";
     $("#dlg-coffre-sub").textContent = verser
@@ -3551,11 +3551,28 @@
     $("#cf-ok").textContent = verser ? "Mettre de côté" : mode === "reprendre" ? "Confirmer" : "Confirmer l'envoi";
     dcf.showModal();
   }
+  // Message de contrôle du coffre : sur téléphone, clavier ouvert, il tombait sous la barre de boutons (hors de vue)
+  // et le refus semblait muet (cahier CT-BAF-01 : CT-BAF-053 / ANO-021). Il est ramené au centre du panneau.
+  function montrerMsgCoffre(t) {
+    const m = $(".msg", fcf);
+    m.textContent = t;
+    fcf.montant.toggleAttribute("aria-invalid", !!t && m.dataset.solde === "1");
+    if (t) m.scrollIntoView({ block: "center", behavior: CALME ? "auto" : "smooth" });
+  }
+  // Envoi à la SGI ou reprise : le dépassement du solde est signalé dès la saisie, sans attendre « Confirmer »
+  fcf.montant.addEventListener("input", () => {
+    const ep = epargne(), m = $(".msg", fcf), v = Math.round(+fcf.montant.value || 0);
+    const trop = cfMode !== "verser" && ep && v > ep.solde;
+    if (trop) { m.dataset.solde = "1"; montrerMsgCoffre(msgSoldeCoffre(ep)); }
+    else if (m.dataset.solde === "1") { delete m.dataset.solde; montrerMsgCoffre(""); }
+  });
+  const msgSoldeCoffre = (ep) => cfMode === "reprendre" ? `Vous avez ${F(ep.solde)} mis de côté.`
+    : `Vous avez ${F(ep.solde)} mis de côté. Pour de l'argent venant d'ailleurs, utilisez « Opération chez ma SGI » → Argent versé à ma SGI.`;
   fcf.addEventListener("submit", async (ev) => {
     if (ev.submitter?.value !== "ok") return;
     ev.preventDefault();
     const ep = epargne(), montant = Math.round(+fcf.montant.value || 0), date = fcf.date.value || today();
-    const err = (t) => ($(".msg", fcf).textContent = t);
+    const err = (t) => montrerMsgCoffre(t);
     if (montant <= 0) return err("Indiquez un montant.");
     if (date > today()) return err("La date ne peut pas être dans le futur.");
     const fin = occupe($("#cf-ok"));
@@ -3569,7 +3586,7 @@
         enregistre = true;
         S.feteMontant = montant; S.feteDeja = dejaTenue;
       } else if (cfMode === "reprendre") {
-        if (montant > ep.solde) return err(`Vous avez ${F(ep.solde)} mis de côté.`);
+        if (montant > ep.solde) { $(".msg", fcf).dataset.solde = "1"; return err(msgSoldeCoffre(ep)); }
         const motif = fcf.querySelector("[name=motif]:checked")?.value || null;
         const pr = (window.BafiBudget?.projetsEnCours?.() || []).find((x) => "projet:" + x.id === motif);
         await api.addMouvement({ date, type: "RETRAIT", montant, note: pr ? "Pour mon projet : " + pr.nom : motif === "imprevu" ? "Pour un imprévu" : motif === "autre" ? "Autre usage" : null });
@@ -3577,7 +3594,7 @@
         if (pr && fcf.realise?.checked) { try { await window.BafiBudget?.realiserProjet?.(pr.id); } catch (e) { /* projet du profil : rien à retirer */ } }
         toast(`${F(montant)} repris de votre épargne.`, { detail: pr ? (fcf.realise?.checked ? `Bravo : « ${pr.nom} » est réalisé !` : `Pour « ${pr.nom} ».`) : motif === "imprevu" ? "Votre sécurité a joué son rôle." : "" });
       } else {
-        if (montant > ep.solde) return err(`Vous avez ${F(ep.solde)} mis de côté. Pour de l'argent venant d'ailleurs, utilisez « Opération chez ma SGI » → Argent versé à ma SGI.`);
+        if (montant > ep.solde) { $(".msg", fcf).dataset.solde = "1"; return err(msgSoldeCoffre(ep)); }
         await api.envoyerSgi(date, montant);                     // une seule transaction : épargne et journal ensemble
         enregistre = true;
         S.ops = await api.operations(S.user?.id);
