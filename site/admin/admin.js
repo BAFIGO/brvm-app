@@ -623,6 +623,8 @@
     try { a = await api.abonnement(uid); } catch (e) { return toast("Fiche indisponible : " + msgErr(e)); }
     const q = a.quotas || {}, u = a.usage || {}, cr = a.credits || {};
     const finDefaut = a.fin && new Date(a.fin) > Date.now() ? a.fin.slice(0, 10) : new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10);
+    // Offrir des crédits sans toucher à la formule ne doit pas exiger une date de fin (essai qui se termine aujourd'hui, par exemple)
+    const changeFormule = (form) => form.formule.value !== a.formule || (form.formule.value !== "decouverte" && form.fin.value !== (a.fin || "").slice(0, 10));
     const r = await ask({ title: "Abonnement de " + a.email, ok: "Enregistrer les changements",
       body: `<div class="abo-fiche">
         <p>${puceFormule(a.formule, a.essai)} ${a.formule !== "decouverte" && a.fin ? `jusqu'au <b>${D(a.fin)}</b>` : "formule gratuite"}
@@ -646,19 +648,41 @@
           <label>Pages<input type="number" name="cp" min="0" max="500" value="0"></label></div>
         <p class="small muted">Découverte remet le compte en formule gratuite. Chaque changement est tracé dans le journal d'audit avec le motif.</p></div>`,
       validate: ({ form }) => {
-        if (form.formule.value !== "decouverte" && (!form.fin.value || new Date(form.fin.value) <= new Date())) return "Indiquez une date de fin future.";
-        if (+form.cq.value < 0 || +form.cp.value < 0) return "Les crédits ne peuvent pas être négatifs.";
-        return null;
+        if (changeFormule(form) && form.formule.value !== "decouverte" && (!form.fin.value || new Date(form.fin.value) <= new Date())) return "Indiquez une date de fin future.";
+        return erreurCredits(form.cq.value, form.cp.value, true);
       } });
     if (!r) return;
     const f = r.form, formule = f.formule.value, fin = f.fin.value ? f.fin.value + "T23:59:59Z" : null;
-    const change = formule !== a.formule || (formule !== "decouverte" && f.fin.value !== (a.fin || "").slice(0, 10));
+    const change = changeFormule(f);
     try {
       if (change) await api.definirFormule(uid, formule, formule === "decouverte" ? null : fin, r.motif);
       if (+f.cq.value > 0 || +f.cp.value > 0) await api.crediter(uid, +f.cq.value, +f.cp.value, r.motif);
       toast(change || +f.cq.value || +f.cp.value ? "Abonnement mis à jour." : "Aucun changement.");
       afficherAbonnes();
       if (location.hash === "#utilisateurs") vUtilisateurs();
+    } catch (e) { toast("Action refusée : " + msgErr(e)); }
+  }
+
+  // Crédits offerts (C6) : questions à Bim Bim et pages à importer, valables 3 mois, ajoutés à la réserve de l'utilisateur.
+  // Bornes identiques à celles de admin_crediter, qui revérifie tout côté serveur (permission, bornes, motif, journal d'audit).
+  function erreurCredits(q, p, zeroPermis) {
+    const nq = q === "" ? 0 : +q, np = p === "" ? 0 : +p;
+    if (!Number.isInteger(nq) || !Number.isInteger(np) || nq < 0 || np < 0) return "Indiquez des nombres entiers positifs.";
+    if (nq > 2000 || np > 500) return "Au plus 2 000 questions et 500 pages à la fois.";
+    if (!zeroPermis && nq + np === 0) return "Indiquez au moins une question ou une page.";
+    return null;
+  }
+  async function offrirCredits(u) {
+    const r = await ask({ title: "Offrir des crédits", ok: "Offrir",
+      body: `<p>Compte <b>${esc(u.email)}</b>. Les crédits s'ajoutent à sa réserve, sont valables 3 mois et apparaissent dans « Mon abonnement ».</p>
+        <div class="grid-role"><label>Questions à Bim Bim<input type="number" name="cq" min="0" max="2000" step="1" inputmode="numeric" value="0"></label>
+          <label>Pages à importer<input type="number" name="cp" min="0" max="500" step="1" inputmode="numeric" value="0"></label></div>`,
+      validate: ({ form }) => erreurCredits(form.cq.value, form.cp.value, false) });
+    if (!r) return;
+    const q = +r.form.cq.value || 0, p = +r.form.cp.value || 0;
+    try {
+      await api.crediter(u.id, q, p, r.motif);
+      toast(`Crédits offerts : ${N(q)} question${q > 1 ? "s" : ""} et ${N(p)} page${p > 1 ? "s" : ""}, valables 3 mois.`);
     } catch (e) { toast("Action refusée : " + msgErr(e)); }
   }
 
@@ -847,7 +871,8 @@
           <td>${esc(u.profil || "–")}</td><td class="num">${F(u.budget)}</td><td class="num">${N(u.operations)}</td>
           <td>${u.suspendu ? `<span class="status ko">Suspendu</span>` : `<span class="status ok">Actif</span>`}${u.cgu_version ? `<div class="small muted">CGU v${esc(u.cgu_version)}</div>` : ""}</td>
           <td><div class="row-actions">
-            ${c("abonnements.manage") ? `<button class="btn small" data-act="abonnement" data-id="${esc(u.id)}">Abonnement</button>` : ""}
+            ${c("abonnements.manage") ? `<button class="btn small" data-act="abonnement" data-id="${esc(u.id)}">Abonnement</button>
+              <button class="btn small" data-act="credits" data-id="${esc(u.id)}">Offrir des crédits</button>` : ""}
             ${c("users.read_portfolio") ? `<button class="btn small" data-act="voir" data-id="${esc(u.id)}">Portefeuille</button>` : ""}
             ${c("users.export") ? `<button class="btn small" data-act="export" data-id="${esc(u.id)}">Exporter</button>` : ""}
             ${c("users.suspend") ? `<button class="btn small" data-act="${u.suspendu ? "reactiver" : "suspendre"}" data-id="${esc(u.id)}">${u.suspendu ? "Réactiver" : "Suspendre"}</button>` : ""}
@@ -860,6 +885,7 @@
   async function userAction(act, u) {
     try {
       if (act === "abonnement") return gererAbonnement(u.id);
+      if (act === "credits") return offrirCredits(u);
       if (act === "voir") {
         const r = await ask({ title: "Consulter le portefeuille", body: `<p>Compte <b>${esc(u.email)}</b>. Cette consultation sera consignée dans le journal d'audit.</p>`, ok: "Consulter" });
         if (!r) return;
