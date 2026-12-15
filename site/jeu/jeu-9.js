@@ -91,6 +91,8 @@ const sfx = {
       if (s.noise) hiss(s.f * 2, s.f * 4, s.dur, s.vol * s.noise, at);
     });
   },
+  // itération 40 : un « toc » très doux quand les premières pièces touchent le fond
+  land: (fl) => { if (!FX || !FX.LAND || !fl || !fl.count || finRun) return; const x = FX.LAND; tone(x.f, x.dur, 'sine', x.vol, fl.first / 1000, x.bend); },
   spec: (k) => {
     const x = FX && FX.special(k); if (!x) { sfx.special(); return; }
     x.notes.forEach(([f, d, at]) => tone(f, d, x.wave, x.wave === 'square' ? 0.04 : 0.07, at));
@@ -1045,28 +1047,42 @@ function pieceEl(p) {
   e.setAttribute('aria-hidden', 'true');
   return e;
 }
-function drawPieces(grid, falls) {
-  const b = $('board'), seen = {}, fall = {};
+// itération 40 : fp = plan de chute (BimCrash.effets.fall) ; sans plan, comportement de la 0.39 (chute groupée rapide)
+const FALL_EASE = 'cubic-bezier(' + (FX && FX.EASE ? FX.EASE.join(',') : '.5,0,.85,.45') + ')'; // pesanteur : lente au départ, rapide à l'arrivée
+function drawPieces(grid, falls, fp) {
+  const b = $('board'), seen = {}, fall = {}, items = (fp && fp.items) || {};
   falls.forEach((f) => { fall[f.id] = f; });
   const fresh = [];
   grid.forEach((row, r) => row.forEach((p, c) => {
     if (!p) return;
     seen[p.id] = 1;
     let e = els[p.id];
+    const it = Object.prototype.hasOwnProperty.call(items, p.id) ? items[p.id] : null;
     if (!e) {
       e = pieceEl(p); els[p.id] = e; b.insertBefore(e, $('fx'));
       const f = fall[p.id];
-      pos(e, f ? f.from : r, c); fresh.push([e, r, c]);
+      if (it) { pos(e, it.from, c); if (it.fresh) e.style.opacity = '0'; } else pos(e, f ? f.from : r, c);
+      fresh.push([e, r, c, it]);
     } else {
       if ((e.dataset.sp || '') !== (p.sp || '')) { const n = pieceEl(p); b.replaceChild(n, e); els[p.id] = e = n; pos(e, r, c); }
-      fresh.push([e, r, c]);
+      fresh.push([e, r, c, it]);
     }
     e.dataset.sp = p.sp || '';
     e.dataset.r = r; e.dataset.c = c;
   }));
   Object.keys(els).forEach((id) => { if (!seen[id]) { els[id].remove(); delete els[id]; } });
   b.offsetWidth; // reflow : les nouvelles pièces partent de leur position de chute
-  fresh.forEach(([e, r, c]) => pos(e, r, c));
+  fresh.forEach(([e, r, c, it]) => {
+    if (it) {
+      const land = it.delay + it.dur;
+      e.style.transition = 'transform ' + it.dur + 'ms ' + FALL_EASE + ' ' + it.delay + 'ms' + (it.fresh ? ', opacity ' + it.fade + 'ms linear ' + (it.delay + it.fadeAt) + 'ms' : '');
+      e.style.setProperty('--ld', land + 'ms'); e.classList.add('land');
+      if (it.fresh) e.style.opacity = '';
+      setTimeout(() => { e.style.transition = ''; }, land + 15); // les échanges suivants retrouvent la transition normale
+      setTimeout(() => { e.classList.remove('land'); e.style.removeProperty('--ld'); }, land + FX.FALL.land + 30);
+    }
+    pos(e, r, c);
+  });
 }
 function renderHud() {
   const mv = $('gMoves'); mv.querySelector('b').textContent = G.moves; mv.classList.toggle('low', G.moves <= 5);
@@ -1252,11 +1268,13 @@ async function animateStep(st) {
     say(paid > 1 ? paid + ' factures payées !' : paid === 1 && part ? 'Une facture payée, une autre à moitié !' : part ? 'Facture en retard : encore un paiement !' : left ? 'Facture payée ! Encore ' + left + '.' : 'Facture payée !');
   }
   await wait(210);
-  drawPieces(st.grid, st.falls);
+  const fl = FX && FX.fall && !finRun && !RM() ? FX.fall(st.falls) : null; // itération 40 : chute progressive
+  drawPieces(st.grid, st.falls, fl);
+  if (fl && fl.count) sfx.land(fl);
   if (st.lockOpened && st.lockOpened.length) syncLocks(st.lockOpened);
   if (st.box) syncBoxes(st.box, st.credit); // itérations 33 et 38
   G && renderHudLight(st);
-  await wait(260);
+  await wait(fl && fl.count ? Math.max(260, fl.total + 40) : 260);
 }
 function renderHudLight(st) { $('gScore').textContent = st.score.toLocaleString('fr-FR'); }
 // itération 26 : les pièces d'or s'envolent en arc vers leur cible (CSS seulement, image du jeu)

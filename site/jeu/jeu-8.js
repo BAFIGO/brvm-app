@@ -1,6 +1,6 @@
 
 /*
- * Bim Bim Crash — effets de matière (itération 39, 0.39.0).
+ * Bim Bim Crash — effets de matière (itération 39, 0.39.0) et chute progressive (itération 40, 0.40.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -82,6 +82,53 @@
     }
     return { fam: order[0] || null, sounds: sounds, sparks: sparks };
   }
+  // itération 40 : chute progressive des pièces (comme Candy Crush). Pur et déterministe : la page applique le plan.
+  // base + perSqrt × √(hauteur) ms (plafond max) ; gap ms d'écart entre deux pièces d'une même colonne (plafond maxDelay) ;
+  // Une nouvelle pièce reste invisible au-dessus du plateau et apparaît (fondu de fade ms) quand elle n'est plus qu'à
+  // enter case du haut de sa colonne : elle semble « entrer » dans le plateau, sans passer sur le score. land : rebond.
+  // EASE : courbe « pesanteur » (lente au départ, rapide à l'arrivée), la même que la transition CSS de la page.
+  var FALL = { base: 110, perSqrt: 85, max: 520, gap: 32, maxDelay: 256, fade: 80, enter: 0.8, land: 240 };
+  var EASE = [0.5, 0, 0.85, 0.45];
+  // part du temps de chute (0..1) au bout de laquelle la courbe EASE a parcouru la part p du trajet
+  function easeTime(p) {
+    if (!(p > 0)) return 0; if (p >= 1) return 1;
+    var bz = function (a, b, s) { return 3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s; };
+    for (var i = 1; i <= 200; i++) { var s = i / 200; if (bz(EASE[1], EASE[3], s) >= p) return bz(EASE[0], EASE[2], s); }
+    return 1;
+  }
+  var LAND = { f: 196, dur: 0.07, vol: 0.03, bend: 0.85 }; // « toc » doux à l'atterrissage (Sol grave, sinus)
+  function okInt(x) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && Math.abs(x) < 4096; }
+  /**
+   * fall(falls) → { items: { id: { from, to, c, dist, delay, dur, fresh, fade, fadeAt } }, count, total, first }
+   * falls : étape de core.play ([{ id, c, from, to }], from < 0 pour une nouvelle pièce qui arrive par le haut).
+   * Une nouvelle pièce part juste au-dessus de la première case ouverte de sa colonne (plateaux en forme).
+   */
+  function fall(falls) {
+    var list = Array.isArray(falls) ? falls : [], byCol = {}, cols = [], items = {}, count = 0, total = 0, first = 0;
+    list.forEach(function (f) {
+      if (!f || !okInt(f.c) || !okInt(f.from) || !okInt(f.to) || f.to < 0 || (typeof f.id !== 'number' && typeof f.id !== 'string')) return;
+      if (!has(byCol, f.c)) { byCol[f.c] = []; cols.push(f.c); }
+      byCol[f.c].push(f);
+    });
+    cols.sort(function (a, b) { return a - b; });
+    cols.forEach(function (c) {
+      var col = byCol[c], top = null;
+      col.forEach(function (f) { if (f.from < 0 && (top === null || f.to < top)) top = f.to; });
+      col.sort(function (a, b) { return b.to - a.to; }); // la plus basse part la première
+      var k = 0;
+      col.forEach(function (f) {
+        var fresh = f.from < 0, start = fresh ? top + f.from : f.from, dist = f.to - start;
+        if (dist <= 0 || has(items, f.id)) return;
+        var dur = Math.min(FALL.max, Math.round(FALL.base + FALL.perSqrt * Math.sqrt(dist))), delay = Math.min(FALL.maxDelay, k * FALL.gap);
+        var fadeAt = fresh ? Math.round(dur * easeTime(Math.max(0, -f.from - FALL.enter) / dist)) : 0;
+        items[f.id] = { from: start, to: f.to, c: c, dist: dist, delay: delay, dur: dur, fresh: fresh, fade: fresh ? Math.max(40, Math.min(FALL.fade, dur - fadeAt)) : 0, fadeAt: fadeAt }; // visible au plus tard en touchant le fond
+        k++; count++;
+        if (delay + dur > total) total = delay + dur;
+        if (!first || delay + dur < first) first = delay + dur;
+      });
+    });
+    return { items: items, count: count, total: total, first: first };
+  }
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
-    MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, VERSION: '0.39.0' };
+    MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall, VERSION: '0.40.0' };
 });
