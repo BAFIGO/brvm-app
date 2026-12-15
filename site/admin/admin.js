@@ -1237,11 +1237,13 @@
         <div class="grid2"><label>Niveau<select name="niveau">${Object.entries(NIVEAUX).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
           <label>Fin d'affichage (facultatif)<input name="fin" type="datetime-local"></label></div>
         <div class="actions"><button class="btn primary" type="submit">Publier…</button></div></form>
+      ${S.can("compliance.manage") ? `<div class="card" id="versions-com" aria-labelledby="h-versions-com"><h2 id="h-versions-com">Versions publiées</h2><p class="muted">Chargement…</p></div>` : ""}
       <div class="card" id="audios-adm"><h2>Messages audio « Écouter · 1 min »</h2><p class="muted">Chargement…</p></div>
       <div class="card"><h2>Historique</h2><div class="scroll-x"><table class="dtable"><thead><tr><th>Publiée le</th><th>Niveau</th><th>Message</th><th>Par</th><th>État</th></tr></thead>
         <tbody>${as.map((a) => `<tr><td>${DT(a.cree_le || a.debut)}</td><td>${esc(NIVEAUX[a.niveau] || a.niveau)}</td><td>${esc(a.message)}</td><td>${esc(a.cree_par || "–")}</td>
           <td>${a.en_cours ? `<span class="status ok">Affichée</span>` : `<span class="muted">Terminée</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucune annonce.</td></tr>`}</tbody></table></div></div>`;
     vAudios($("#audios-adm", v));
+    versionsCommunication($("#versions-com", v));
     $("[data-retirer]", v)?.addEventListener("click", async (e) => {
       const r = await ask({ title: "Retirer la bannière", ok: "Retirer", danger: true });
       if (!r) return;
@@ -1256,6 +1258,21 @@
       if (!r) return;
       try { await api.publierAnnonce(m, f.niveau.value, fin, r.motif); toast("Bannière publiée."); vCommunication(); } catch (e) { toast("Action refusée : " + msgErr(e)); }
     });
+  }
+
+  // Versions publiées (conditions d'utilisation, avertissement) : rappel depuis Communication ; la publication reste dans Conformité (compliance.manage)
+  async function versionsCommunication(box) {
+    if (!box) return;
+    let docs;
+    try { docs = (await api.documents()).documents || []; } catch (e) { box.innerHTML = `<h2 id="h-versions-com">Versions publiées</h2><p class="small muted">Indisponible : ${esc(msgErr(e))}</p>`; return; }
+    const recents = [...docs].sort((a, b) => new Date(b.publie_le) - new Date(a.publie_le)).slice(0, 5);
+    box.innerHTML = `<h2 id="h-versions-com">Versions publiées</h2>
+      <p class="small muted">Conditions d'utilisation et avertissement sur les risques. Une nouvelle version se publie depuis l'écran Conformité ; elle apparaît ensuite ici.</p>
+      <ul class="list">${recents.map((d) => `<li><div class="main"><div class="name">${esc(d.titre)} · v${esc(d.version)}</div>
+        <div class="sub">${d.type === "cgu" ? "Conditions d'utilisation" : "Avertissement"} · ${DT(d.publie_le)} · ${esc(d.publie_par || "–")}</div></div></li>`).join("")
+        || `<li class="muted">Aucune version publiée.</li>`}</ul>
+      <div class="actions" style="justify-content:flex-start"><a class="btn primary" href="#conformite" data-aller-doc>Publier une nouvelle version…</a></div>`;
+    $("[data-aller-doc]", box).addEventListener("click", () => { S.allerDoc = true; });
   }
 
   // Messages audio : un fichier par message et par langue (français, wolof), déposé ici, écouté dans l'application.
@@ -1322,6 +1339,7 @@
           <div class="doc-texte small">${esc(d.texte)}</div></details><div class="sub">${d.type === "cgu" ? "Conditions d'utilisation" : "Avertissement"} · ${DT(d.publie_le)} · ${esc(d.publie_par || "–")}</div></div></li>`).join("")
         || `<li class="muted">Aucun document publié.</li>`}</ul></div>`;
     const f = $("#f-doc", v);
+    if (S.allerDoc) { S.allerDoc = false; f.scrollIntoView({ block: "start" }); f.texte.focus(); }
     f.type.addEventListener("change", () => { f.titre.value = f.type.value === "cgu" ? "Conditions d'utilisation" : "Avertissement sur les risques"; });
     f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
