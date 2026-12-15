@@ -102,6 +102,9 @@ const sfx = {
   },
   // itération 42 : « tic » doux à l'arrivée d'une pièce sur l'objectif, accord de trois notes quand il est atteint
   goalTick: (f) => { if (!FX || !FX.COLLECT || !(f > 0) || finRun) return; const x = FX.COLLECT.tick; tone(f, x.dur, 'sine', x.vol); },
+  // itération 51 : deux notes douces quand la carte « Objectif » apparaît, un « tic » qui monte à chaque pastille posée
+  goalCard: () => { if (!FX || !FX.GCARD || finRun) return; const s = FX.GCARD.sound; s.open.forEach(([f, d, at]) => tone(f, d, 'sine', s.vol, at)); },
+  goalCardLand: (f) => { if (!FX || !FX.GCARD || !(f > 0) || finRun) return; const s = FX.GCARD.sound; tone(f, s.landDur, 'sine', s.landVol); },
   goalDone: () => { if (!FX || !FX.COLLECT || finRun) return; const x = FX.COLLECT.done; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(18); },
   // itération 43 : souffle qui file le long du trait du billet ; deux notes cristallines pour les rayons du cauri d'or
   beam: (bm) => {
@@ -1226,7 +1229,7 @@ async function attempt(a, b) {
     sfx.bad(); say('Essaie d’abord le coup que Bim Bim te montre.'); showGuide(); return;
   }
   const wasGuide = !!guide; clearGuide(); hideNewRule();
-  clearHint(); busy = true;
+  clearHint(); goalCardHide(); busy = true; // itération 51 : un coup retire la carte « Objectif »
   const ea = elAt(a), eb = elAt(b);
   if (!core.isValidSwap(G, a, b)) {
     if (ea && eb) { pos(ea, b[0], b[1]); pos(eb, a[0], a[1]); await wait(200); pos(ea, a[0], a[1]); pos(eb, b[0], b[1]); ea.classList.add('shake'); setTimeout(() => ea.classList.remove('shake'), 320); }
@@ -1271,7 +1274,7 @@ function clearGuide() {
 // itération 41 : entrée en scène du plateau (les pièces tombent quand le rideau s'ouvre ; aucune si animations réduites)
 let introOn = false, introT = 0, introK = 0, introGo = null;
 function introPrep(at) {
-  clearTimeout(introT); introOn = false; introK++; introGo = null;
+  clearTimeout(introT); introOn = false; introK++; introGo = null; goalCardHide(); // itération 51
   const b = $('board'); if (b) b.classList.remove('intro');
   if (!G || !FX || !FX.intro || RM() || !(at >= 0)) return;
   const held = G.lock ? G.lock.map((row) => row.map((v) => v > 0)) : null;
@@ -1283,7 +1286,7 @@ function introPrep(at) {
   const go = () => {
     if (introGo !== go) return; introGo = null; // itération 50 : une seule fois (rideau passé d'un toucher)
     if (k !== introK || !G) { introOn = false; return; }
-    drawPieces(core.snapshot(G), [], pl); sfx.land(pl);
+    drawPieces(core.snapshot(G), [], pl); sfx.land(pl); goalCardShow(); // itération 51 : carte « Objectif »
     introT = setTimeout(() => { if (k !== introK) return; introOn = false; const bb = $('board'); if (bb) bb.classList.remove('intro'); }, pl.total + 40);
   };
   introGo = go; introT = setTimeout(go, at);
@@ -1373,6 +1376,73 @@ async function animateStep(st) {
 // goalLeft : ce qui reste (selon le moteur) au début du coup, puis après chaque étape planifiée ;
 // goalShown : ce que montrent les pastilles (il baisse quand une pièce arrive) ; goalPend : vols en cours.
 let goalLeft = null, goalShown = null, goalPend = 0, goalK = 0, goalOk = [];
+// ---------- itération 51 : carte « Objectif » posée sur le plateau à l'ouverture du niveau ----------
+// Veille : Royal Match et Candy Crush rappellent au début de chaque niveau ce qu'il faut faire, au centre de l'écran,
+// puis chaque objectif s'envole vers sa place en haut. La carte ne bloque pas le jeu (pointer-events: none) et un
+// coup la retire tout de suite. Rien sur un niveau guidé (Bim Bim montre le coup) ni en animations réduites.
+// Sécurité : éléments créés un par un (createElement, textContent), icônes recopiées depuis la barre (cloneNode).
+let gcK = 0, gcT = [], bannerUntil = 0;
+function goalCardHide() {
+  gcK++; gcT.forEach((x) => clearTimeout(x)); gcT = [];
+  const gm = $('game'); if (gm) gm.querySelectorAll('#gCard, .gcFly').forEach((e) => e.remove());
+  const gg = $('gGoals'); if (gg) gg.querySelectorAll('.goal.gcWait').forEach((e) => e.classList.remove('gcWait'));
+}
+function goalCardShow() {
+  goalCardHide();
+  if (!FX || !FX.goalCardPlan || !G || !L || guide || guided || finRun || RM() || G.status !== 'play') return;
+  const pl = FX.goalCardPlan(G.goals.length, { known: !!S.stars[L.n] });
+  if (!pl.count) return;
+  const k = gcK, wait = Math.max(0, Math.min(1200, Math.round(bannerUntil - performance.now())));
+  const later = (f, ms) => { gcT.push(setTimeout(() => { if (k === gcK && G) f(); }, ms)); };
+  later(() => {
+    const gm = $('game'), bd = $('board'); if (!gm || !bd || G.status !== 'play') return;
+    const truth = goalsTruth(), parts = [];
+    const card = document.createElement('div'); card.id = 'gCard'; card.setAttribute('role', 'status');
+    const h = document.createElement('b'); h.textContent = 'Objectif';
+    const row = document.createElement('div'); row.className = 'gcRow';
+    G.goals.forEach((x, i) => {
+      const ch = goalChip(i), ico = ch && ch.querySelector('img,.ico');
+      const c = document.createElement('span'); c.className = 'gcChip';
+      if (ico) c.appendChild(ico.cloneNode(true));
+      const em = document.createElement('em'); em.textContent = String(Number(truth[i]) || 0); c.appendChild(em);
+      row.appendChild(c); parts.push((Number(truth[i]) || 0) + ' ' + goalName(L, x));
+      if (ch) ch.classList.add('gcWait');
+    });
+    const sm = document.createElement('small'); sm.textContent = 'en ' + Number(G.moves) + ' coups';
+    card.append(h, row, sm);
+    card.setAttribute('aria-label', 'Objectif : ' + parts.join(', ') + ', en ' + Number(G.moves) + ' coups');
+    const gr = gm.getBoundingClientRect(), br = bd.getBoundingClientRect();
+    card.style.top = Math.round(br.top - gr.top + br.height / 2) + 'px'; card.style.setProperty('--gin', pl.inDur + 'ms');
+    gm.appendChild(card);
+    requestAnimationFrame(() => { if (k === gcK) card.classList.add('on'); });
+    sfx.goalCard();
+    pl.flights.forEach((f) => later(() => gcFly(f, k), f.delay));
+    later(() => card.classList.add('out'), pl.outAt);
+    later(goalCardHide, pl.end + 120);
+  }, wait);
+}
+// vol d'une pastille de la carte vers sa place dans la barre ; à l'arrivée elle s'allume (bump) avec un « tic »
+function gcFly(f, k) {
+  const gm = $('game'), card = $('gCard'), src = card && card.querySelectorAll('.gcChip')[f.i], ch = goalChip(f.i);
+  const done = () => { if (k !== gcK) return; if (ch) ch.classList.remove('gcWait'); goalAnim(f.i, 'bump'); sfx.goalCardLand(f.note); };
+  const si = src && src.querySelector('img,.ico'), di = ch && ch.querySelector('img,.ico');
+  if (!gm || !si || !di || typeof gm.animate !== 'function') { done(); return; }
+  const gr = gm.getBoundingClientRect(), a = si.getBoundingClientRect(), b = di.getBoundingClientRect(), sz = Math.round(a.width) || 42;
+  const d = document.createElement('div'); d.className = 'gfly gcFly'; d.setAttribute('aria-hidden', 'true');
+  d.appendChild(si.cloneNode(true)); d.style.width = d.style.height = sz + 'px';
+  const x0 = a.left - gr.left, y0 = a.top - gr.top, x1 = b.left - gr.left + (b.width - sz) / 2, y1 = b.top - gr.top + (b.height - sz) / 2;
+  const sc = Math.max(0.4, Math.min(1, b.width / sz));
+  const T = (x, y, s) => 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) scale(' + s + ')';
+  src.classList.add('gone'); gm.appendChild(d);
+  let over = false;
+  const end = () => { if (over) return; over = true; d.remove(); done(); };
+  try {
+    const an = d.animate([{ transform: T(x0, y0, 1) }, { transform: T(x0 + (x1 - x0) * 0.35, y0 + (y1 - y0) * 0.55 - 18, 1.12), offset: 0.4 }, { transform: T(x1, y1, sc) }],
+      { duration: f.dur, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'both' });
+    an.onfinish = end; an.oncancel = end;
+  } catch (e) { end(); return; }
+  setTimeout(end, f.dur + 400); // filet de sécurité (onglet en arrière-plan)
+}
 function goalsTruth() { return G ? G.goals.map((x) => Math.max(0, x.n - x.done)) : []; }
 function goalsReset() {
   goalK++; goalPend = 0; goalLeft = null; goalShown = null;
@@ -1542,6 +1612,7 @@ function floatTxt(t, r, c) {
 }
 function banner(t) {
   if (!t) return;
+  bannerUntil = performance.now() + 1100; // itération 51 : la carte « Objectif » attend la fin du bandeau
   const d = document.createElement('div'); d.className = 'banner'; d.textContent = t;
   $('game').appendChild(d); setTimeout(() => d.remove(), 1100);
 }

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.48.0">
+<meta name="bim-crash-version" content="0.49.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -215,6 +215,18 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @keyframes float{to{transform:translateY(-40px);opacity:0}}
 /* itération 42 : collecte vers l'objectif (vol en Web Animations, CSS pour l'aspect) */
 .gfly{position:absolute;left:0;top:0;z-index:40;pointer-events:none;will-change:transform,opacity;filter:drop-shadow(0 3px 4px rgba(20,17,90,.35))}
+#gCard{position:absolute;left:50%;top:50%;z-index:8;pointer-events:none;box-sizing:border-box;min-width:200px;max-width:calc(100% - 32px);padding:10px 16px 12px;border-radius:20px;background:linear-gradient(180deg,#fff,#EEF0FF);color:#14115A;text-align:center;font:700 14px/1.25 system-ui,sans-serif;box-shadow:0 10px 28px rgba(20,17,90,.38),0 0 0 3px rgba(255,209,102,.95);opacity:0;transform:translate(-50%,-50%) scale(.82);transition:opacity var(--gin,.22s) ease-out,transform var(--gin,.22s) cubic-bezier(.2,.9,.3,1.3)}
+#gCard.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#gCard.out{opacity:0;transform:translate(-50%,-62%) scale(.94);transition-duration:.2s}
+#gCard b{display:block;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-size:22px;font-weight:800;color:#2D2A8C;letter-spacing:.02em}
+#gCard .gcRow{display:flex;justify-content:center;gap:10px;margin:6px 0 4px;flex-wrap:wrap}
+#gCard .gcChip{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:46px}
+#gCard .gcChip img,#gCard .gcChip .ico{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;font-size:26px;object-fit:contain}
+#gCard .gcChip.gone img,#gCard .gcChip.gone .ico{visibility:hidden}
+#gCard .gcChip em{font-style:normal;font-size:16px;font-weight:800}
+#gCard small{display:block;font-size:12.5px;font-weight:600;color:#4A4790}
+#gGoals .goal.gcWait{opacity:.3}
+@media (prefers-reduced-motion:reduce){#gCard,.gcFly{display:none!important}#gGoals .goal.gcWait{opacity:1}}
 .gfly>img,.gfly>.ico{width:100%;height:100%;border-radius:9px;display:grid;place-items:center;font-size:19px}
 @media (prefers-reduced-motion:no-preference){.goal.bump{animation:gBump .28s cubic-bezier(.3,1.6,.5,1)}.goal.fini{animation:gDone .6s cubic-bezier(.3,1.5,.5,1)}}
 @keyframes gBump{40%{transform:scale(1.16)}}
@@ -869,7 +881,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.48.0"></script>
+<script src="jeu-1.js?v=0.49.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1075,13 +1087,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.48.0"></script>
-<script src="jeu-3.js?v=0.48.0"></script>
-<script src="jeu-4.js?v=0.48.0"></script>
-<script src="jeu-5.js?v=0.48.0"></script>
-<script src="jeu-6.js?v=0.48.0"></script>
-<script src="jeu-7.js?v=0.48.0"></script>
-<script src="jeu-8.js?v=0.48.0"></script>
-<script src="jeu-9.js?v=0.48.0"></script>
+<script src="jeu-2.js?v=0.49.0"></script>
+<script src="jeu-3.js?v=0.49.0"></script>
+<script src="jeu-4.js?v=0.49.0"></script>
+<script src="jeu-5.js?v=0.49.0"></script>
+<script src="jeu-6.js?v=0.49.0"></script>
+<script src="jeu-7.js?v=0.49.0"></script>
+<script src="jeu-8.js?v=0.49.0"></script>
+<script src="jeu-9.js?v=0.49.0"></script>
 </body>
 </html>

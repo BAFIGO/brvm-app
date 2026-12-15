@@ -7,6 +7,7 @@
  *  indice qui montre le coup (itération 45, 0.45.0) ; inchangé en 0.46.0 (stabilisation).
  *  fête de fin « Pluie de billets » (itération 49, 0.47.0).
  *  transition carte → niveau plus courte (itération 50, 0.48.0).
+ *  carte « Objectif » à l'ouverture du niveau (itération 51, 0.49.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -497,8 +498,33 @@
     return p;
   }
   /* } rideau50 */
+  /* objectif51 { */
+  // itération 51 (0.49.0) : carte « Objectif » posée sur le plateau à l'ouverture du niveau (Royal Match, Candy Crush :
+  // ce qu'il faut faire au centre, puis chaque objectif s'envole vers sa place en haut de l'écran).
+  // Durées en ms : inDur (la carte apparaît), hold (lecture ; holdKnown si le niveau est déjà réussi), fly (vol d'une
+  // pastille), stagger (écart entre deux vols). Sons : deux notes douces à l'ouverture, un « tic » qui monte à chaque
+  // pastille posée.
+  var GCARD = {
+    inDur: 220, hold: 950, holdKnown: 450, fly: 480, stagger: 90, max: 4, maxTotal: 2200,
+    sound: { open: [[659.25, 0.16, 0], [987.77, 0.22, 0.1]], vol: 0.03, land: 1318.51, step: 1.122, landDur: 0.07, landVol: 0.018 }
+  };
+  /** goalCardPlan(n, { known }) → { count, inDur, hold, flyAt, flights: [{ i, delay, dur, note }], outAt, end } ;
+   *  n = nombre d'objectifs (entier 1..GCARD.max), sinon count 0 et aucun vol. */
+  function goalCardPlan(n, o) {
+    var known = !!(o && typeof o === 'object' && o.known === true);
+    var p = { count: 0, inDur: GCARD.inDur, hold: known ? GCARD.holdKnown : GCARD.hold, flyAt: 0, flights: [], outAt: 0, end: 0 };
+    if (!okInt(n) || n < 1 || n > GCARD.max) return p;
+    p.count = n; p.flyAt = p.inDur + p.hold;
+    for (var i = 0; i < n; i++) {
+      p.flights.push({ i: i, delay: p.flyAt + i * GCARD.stagger, dur: GCARD.fly, note: Math.round(GCARD.sound.land * Math.pow(GCARD.sound.step, i) * 100) / 100 });
+    }
+    p.outAt = p.flyAt + (n - 1) * GCARD.stagger + Math.round(GCARD.fly * 0.4);
+    p.end = p.flyAt + (n - 1) * GCARD.stagger + GCARD.fly;
+    return p;
+  }
+  /* } objectif51 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, VERSION: '0.48.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, VERSION: '0.49.0' };
 });
