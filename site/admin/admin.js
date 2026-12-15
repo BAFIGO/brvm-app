@@ -225,6 +225,8 @@
       { cle: "poids_max_secteur", libelle: "Poids maximal d'un secteur (poche actions)", unite: "%", type: "taux", defaut: 0.4, min: 0.2, max: 1, aide: "Limite la concentration sectorielle des actions proposées." },
       { cle: "seuil_ordre_pct", libelle: "Ordre minimal (part du portefeuille)", unite: "%", type: "taux", defaut: 0.02, min: 0, max: 0.1, aide: "Les ajustements plus petits sont ignorés pour éviter des frais inutiles." },
       { cle: "titres_exclus", libelle: "Actions exclues des propositions", unite: "", type: "codes", defaut: [], aide: "Codes BRVM jamais proposés à l'achat (ex. données douteuses, opération sur titre en cours)." },
+      { cle: "seuil_chiffres_publics", libelle: "Seuil d'affichage de « La communauté en chiffres »", unite: "épargnants", type: "compte", defaut: 100, min: 1, max: 100000,
+        aide: "Nombre d'épargnants actifs (30 derniers jours) à partir duquel la vitrine affiche les chiffres de la communauté ; en dessous, elle affiche « La communauté Bafi Finance démarre… ». À partir de 100, les chiffres sont arrondis ; en dessous de 100 ils sont affichés exacts : réglage réservé au site de test, en production gardez au moins 100 pour qu'aucun montant individuel ne se devine. Effet immédiat sur la vitrine." },
       { cle: "mode_recommandation", libelle: "Mode des portefeuilles", unite: "", type: "choix", defaut: "proposition",
         options: [{ valeur: "proposition", libelle: "Proposition : l'application propose un portefeuille" }, { valeur: "simulation", libelle: "Simulation : l'utilisateur fixe ses règles, l'outil calcule" }],
         aide: "Bascule de prudence réglementaire. En simulation, l'application et l'e-mail du soir présentent un calcul fait à partir des réglages de l'utilisateur, jamais une recommandation. Effet immédiat dans l'application, au prochain traitement pour l'e-mail." }]
@@ -1084,15 +1086,16 @@
     v.innerHTML = `<h1 id="h-moteur">Paramètres du moteur</h1><p class="muted">Chargement…</p>`;
     const ps = await api.parametres();
     const aff = (p, val) => (val == null ? "–" : p.type === "taux" ? P(val) : p.type === "codes" ? (val.length ? val.join(", ") : "aucune")
+      : p.type === "compte" ? `${nf.format(+val)} ${+val >= 2 ? p.unite || "" : String(p.unite || "").replace(/s$/, "")}`.trim()
       : p.type === "choix" ? (p.options.find((o) => o.valeur === val)?.libelle || val) : F(val));
     const brut = (p, val) => (val == null ? "" : p.type === "taux" ? +(val * 100).toFixed(2) : p.type === "codes" ? val.join(", ") : val);
     v.innerHTML = `<h1 id="h-moteur">Paramètres du moteur</h1>
-      <p class="small muted">Appliqués au prochain traitement du soir, pour les portefeuilles cibles et les propositions de l'application (le mode des portefeuilles s'applique aussi tout de suite dans l'application). Chaque modification est consignée.</p>
+      <p class="small muted">Appliqués au prochain traitement du soir, pour les portefeuilles cibles et les propositions de l'application (le mode des portefeuilles s'applique aussi tout de suite dans l'application, le seuil de la communauté tout de suite sur la vitrine). Chaque modification est consignée.</p>
       ${ps.map((p) => `<form class="card" data-cle="${esc(p.cle)}" novalidate><h2>${esc(p.libelle)}</h2><p class="small muted">${esc(p.aide)}</p>
         <p class="small">Valeur actuelle : <b>${esc(aff(p, p.valeur ?? p.defaut))}</b> ${p.valeur == null ? `<span class="chip">par défaut</span>`
           : `<span class="chip warn">modifiée</span> <span class="muted">le ${DT(p.modifie_le)} par ${esc(p.modifie_par || "–")} · défaut ${esc(aff(p, p.defaut))}</span>`}</p>
         ${p.type === "choix" ? `<label>Nouvelle valeur<select name="val">${p.options.map((o) => `<option value="${esc(o.valeur)}"${o.valeur === (p.valeur ?? p.defaut) ? " selected" : ""}>${esc(o.libelle)}</option>`).join("")}</select></label>`
-        : `<label>Nouvelle valeur${p.type === "taux" ? " (en %)" : p.type === "codes" ? " (codes séparés par des virgules)" : " (F)"}
+        : `<label>Nouvelle valeur${p.type === "taux" ? " (en %)" : p.type === "codes" ? " (codes séparés par des virgules)" : p.type === "compte" ? ` (${esc(p.unite || "nombre entier")})` : " (F)"}
           <input name="val" value="${esc(brut(p, p.valeur ?? p.defaut))}" ${p.type === "codes" ? 'autocapitalize="characters"' : 'inputmode="decimal"'} autocomplete="off"></label>`}
         ${!["codes", "choix"].includes(p.type) ? `<p class="small muted">Entre ${esc(aff(p, p.min))} et ${esc(aff(p, p.max))}.</p>` : ""}
         <div class="actions">${p.valeur != null ? `<button class="btn" type="button" data-defaut>Rétablir le défaut</button>` : ""}<button class="btn primary" type="submit">Enregistrer…</button></div></form>`).join("")}`;
@@ -1116,6 +1119,7 @@
           val = +raw.replace(",", ".").replace(/\s/g, "");
           if (!raw || !isFinite(val)) { toast("Nombre attendu."); return; }
           if (p.type === "taux") val = +(val / 100).toFixed(4);
+          if (p.type === "compte" && !Number.isInteger(val)) { toast("Nombre entier attendu."); return; }
           if (val < p.min || val > p.max) { toast(`Entre ${aff(p, p.min)} et ${aff(p, p.max)}.`); return; }
         }
         save(p, val, "Modifier un paramètre");
