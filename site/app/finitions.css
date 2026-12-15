@@ -1234,3 +1234,24 @@ li[data-pos] { position: relative; padding-top: 52px !important; }
 .mt-masque i { display: block; width: 52px; height: 12px; border-radius: 6px; background: var(--border, #DADDEA); }
 .mt-cad { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
 #op-montee .montee { margin-top: 0; }
+/* B1 : calendrier des dividendes */
+.div-carte { all: unset; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; width: 100%; cursor: pointer; }
+.div-carte .dc-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); display: grid; place-items: center; }
+.div-carte .dc-ic svg { width: 22px; height: 22px; fill: none; stroke: var(--brand, #1B2768); stroke-width: 2; stroke-linecap: round; }
+.div-carte .dc-t { display: grid; gap: 2px; } .div-carte .dc-t span { font-size: .85rem; color: var(--muted); }
+.div-carte:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.div-carte-v h2 { margin-top: 0; }
+.div-dlg { width: min(560px, calc(100vw - 24px)); }
+.div-c { display: grid; gap: 12px; } .div-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .div-h h2 { margin: 0; }
+.div-resume { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; border-radius: 16px; background: var(--brand, #1B2768); color: #fff; }
+.div-resume div { display: grid; gap: 2px; } .div-resume span { font-size: .85rem; opacity: .85; } .div-resume b { font-size: 1.3rem; }
+.div-c .card { margin: 0; } .div-c h3 { margin: 0 0 8px; }
+.div-enr { border: 1.5px solid #B54708; } .div-l { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.div-b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.div-venir, .div-recus { list-style: none; margin: 0; padding: 0; }
+.div-venir li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.div-venir li:last-child, .div-recus li:last-child { border-bottom: 0; }
+.div-date { flex: none; width: 52px; text-align: center; border-radius: 10px; background: var(--accent-soft); padding: 6px 0; color: var(--brand, #1B2768); font-size: .75rem; }
+.div-date b { display: block; font-size: 1.1rem; }
+.div-m { flex: 1 1 auto; display: grid; gap: 2px; min-width: 0; }
+.div-recus li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
