@@ -3016,11 +3016,11 @@
         <p class="msg" role="status" aria-live="polite"></p><div class="actions"><button class="btn primary" type="submit">Enregistrer mes coordonnées</button></div></form>` : ""}
       ${S.univ && (DEMO || "mes_sgi" in p) ? formUnivers(p) : ""}
 
-      ${DEMO && S.coffre ? `<div class="card"><h2>Essayer les félicitations</h2><p class="small muted">Démonstration uniquement.</p>
+      ${S.coffre ? `<div class="card"><h2>Essayer les félicitations</h2><p class="small muted">${DEMO ? "Démonstration uniquement." : "Aperçu uniquement : rien n'est enregistré."}</p>
         <div class="actions" style="justify-content:flex-start">
           <button class="btn small" data-essai="jour">Petite victoire</button><button class="btn small" data-essai="serie">Série de 7 jours</button>
           <button class="btn small" data-essai="objectif">Objectif atteint</button><button class="btn small" data-essai="seuil">Prêt à investir</button>
-          <button class="btn small" data-essai="perdue">Série perdue</button></div></div>` : ""}
+          ${DEMO ? `<button class="btn small" data-essai="perdue">Série perdue</button>` : ""}</div></div>` : ""}
       <div class="card ct-carte"><h2>Nous contacter</h2>
         <p class="small muted">Une question, un souci, une idée : l'équipe Bafi Finance lit chaque message.</p>
         <div class="ct-carte-b"><button type="button" class="btn" data-contact="contact">Nous écrire</button>
@@ -3100,11 +3100,13 @@
     $("#voir-cgu", v)?.addEventListener("click", () => showCgu(S.docs.cgu, false));
     v.querySelectorAll("[data-essai]").forEach((b) => b.addEventListener("click", () => {
       const tr = trophees(epargne()), e = b.dataset.essai;
-      if (e === "jour") { location.hash = "portefeuille"; setTimeout(() => feter(5000), 300); }
+      // Hors démonstration, l'aperçu ne touche pas aux étapes déjà fêtées (feter les enregistrerait dans le profil)
+      if (e === "jour") { location.hash = "portefeuille"; setTimeout(() => (DEMO ? feter(5000) : toast(MSG_JOUR[1](5000, 7, "jour"))), 300); }
       else if (e === "perdue") { S.demoPerdue = true; location.hash = "portefeuille"; setTimeout(() => (S.demoPerdue = false), 800); }
       else bravo([{ serie: { titre: "7 jours d'affilée", marque: "7", metal: "argent", msg: "Petit à petit, l'oiseau fait son nid : 7 jours sans interruption. Continuez sur cette lancée !", ok: true },
         objectif: { titre: "Objectif atteint", marque: "100%", metal: "platine", msg: "Vous avez mis de côté 500 000 F : objectif atteint. Bravo pour votre discipline !", ok: true },
-        seuil: tr.find((t) => t.id === "seuil") }[e]].map((t) => ({ ...t, ok: true })));
+        seuil: tr.find((t) => t.id === "seuil") || { id: "seuil", titre: "Prêt à investir", marque: "↑", metal: "saphir", action: "transfert",
+          msg: "Votre épargne peut maintenant travailler en bourse. Envoyez-la à votre SGI." } }[e]].map((t) => ({ ...t, ok: true, ...(DEMO ? {} : { action: null }) })));
     }));
     f.querySelectorAll('[name="budget_mode"]').forEach((r) => r.addEventListener("change", () => ($("#pr-budget-w", v).hidden = f.budget_mode.value === "auto")));
     const fp = $("#f-plan", v);
