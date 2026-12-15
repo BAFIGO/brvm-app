@@ -1050,13 +1050,14 @@
     (m, s, u) => `Belle régularité ! ${pluriel(s, u)} sans interruption.`,
   ];
   // Après une action d'épargne : grande félicitation si une étape est franchie, sinon petite victoire
-  function feter(montant) {
+  function feter(montant, dejaTenue = false) {
     const e = epargne();
     const nouveaux = trophees(e).filter((t) => t.ok && !S.fetes.has(t.id)).sort((a, b) => b.rang - a.rang);
     if (nouveaux.length) { nouveaux.forEach((t) => S.fetes.add(t.id)); garderFetes(); bravo(nouveaux); return; }
     if (montant) {
       const s = Math.max(1, e?.serie || 1), u = e?.unite || "jour";
-      toast(MSG_JOUR[s % MSG_JOUR.length](montant, s, u));
+      if (dejaTenue) toast("C'est noté : votre série continue.", { detail: `${F(montant)} de plus mis de côté.` });   // CT-BAF-051
+      else toast(MSG_JOUR[s % MSG_JOUR.length](montant, s, u));
       const fab = $("#fab-coffre");
       fab.classList.remove("fab-ok"); void fab.offsetWidth; fab.classList.add("fab-ok");
       setTimeout(() => fab.classList.remove("fab-ok"), 1600);
@@ -3560,9 +3561,12 @@
     let enregistre = false;
     try {
       if (cfMode === "verser") {
+        // période déjà tenue (2e versement du jour, ou de la semaine / du mois selon le rythme) : la série ne bouge pas
+        const ry = ep?.plan?.montant ? (ep.plan.rythme || "mensuel") : "quotidien";
+        const dejaTenue = (ep?.mv || []).some((m) => m.type === "VERSEMENT" && periode(m.date, ry) === periode(date, ry));
         await api.addMouvement({ date, type: "VERSEMENT", montant, source: fcf.source.value });
         enregistre = true;
-        S.feteMontant = montant;
+        S.feteMontant = montant; S.feteDeja = dejaTenue;
       } else if (cfMode === "reprendre") {
         if (montant > ep.solde) return err(`Vous avez ${F(ep.solde)} mis de côté.`);
         const motif = fcf.querySelector("[name=motif]:checked")?.value || null;
@@ -3581,7 +3585,7 @@
       S.coffre = await api.coffre(S.user?.id);
       dcf.close();
       render();
-      feter(cfMode === "verser" ? S.feteMontant : 0);
+      feter(cfMode === "verser" ? S.feteMontant : 0, cfMode === "verser" && S.feteDeja);
       window.dispatchEvent(new CustomEvent("brvm:coffre", { detail: { mode: cfMode } }));
     } catch (e) {
       console.error("Coffre", e);
