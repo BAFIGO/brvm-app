@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.53.0">
+<meta name="bim-crash-version" content="0.54.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -788,6 +788,40 @@ svg.chemin .cPas{transform-box:fill-box;transform-origin:center}
   #subDone.on{animation:scrIn .3s ease-out}
 }
 @media (prefers-reduced-motion:reduce){#subDone .sdConf{display:none}}
+/* itération 56 : le coffre du sous-monde s'ouvre en plusieurs temps (le trophée reste pour une page sans effets) */
+#subDone .sdHero.chest #sdTro{display:none}
+#subDone .sdChest{position:absolute;left:50%;top:6px;width:136px;height:116px;margin-left:-84px;transform-origin:50% 100%}
+#subDone .sdChest svg{position:relative;display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 8px 10px rgba(0,0,0,.3))}
+#subDone .sdChest .sdLid{transform-box:fill-box;transform-origin:8% 100%;transition:transform .42s cubic-bezier(.2,1.6,.4,1)}
+#subDone .sdChest.open .sdLid{transform:translate(-2px,-14px) rotate(-18deg)}
+#subDone .sdChest .sdInside{opacity:0;transition:opacity .3s ease-out}
+#subDone .sdChest.open .sdInside{opacity:1}
+#subDone .sdGlow{position:absolute;left:50%;top:44%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;pointer-events:none;opacity:0;background:radial-gradient(circle,rgba(255,230,140,.95) 0,rgba(255,197,61,.45) 38%,rgba(255,197,61,0) 70%);transition:opacity .4s ease-out}
+#subDone .sdChest.open .sdGlow{opacity:.75}
+#subDone .sdFx{position:absolute;left:50%;top:40%;width:0;height:0;pointer-events:none}
+#subDone .sdFx .cRay{position:absolute;left:-3px;bottom:0;width:6px;height:58px;border-radius:6px;transform-origin:50% 100%;opacity:0;background:linear-gradient(0deg,rgba(255,240,180,0),#FFE08A 55%,#fff)}
+#subDone .sdFx .cSpk{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:2px;background:#FFE7A3;box-shadow:0 0 6px #FFC53D;opacity:0}
+#subDone .sdGifts{list-style:none;margin:0;padding:0;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;width:100%}
+#subDone .gift{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:6px;padding:4px 12px 4px 5px;border-radius:999px;text-align:left;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 2px rgba(255,197,61,.55)}
+#subDone .gift .gIco{grid-row:span 2;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#fff;font-size:17px;line-height:1}
+#subDone .gift .gIco img{width:24px;height:24px}
+#subDone .gift.g-vies .gIco{color:#E0567A}
+#subDone .gift.g-carte .gIco{width:22px;border-radius:5px;background:var(--cc,#252B6B);color:#FFD866;font-size:13px;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+#subDone .gift b{font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-size:17px;line-height:1}
+#subDone .gift small{font-size:10px;font-weight:700;line-height:1.1;color:#FFE7A3}
+/* correctif (stabilisation) : sur un petit écran, le contenu dépassait et le héros (hauteur fixe, enfants en position
+   absolue) était écrasé à 0 px : Bim Bim passait sur le titre. Plus d'écrasement ; « Continuer » reste en bas. */
+#subDone .sdIn>*{flex:none}
+#subDone .sdHero.chest{height:128px}
+#subDone #sdGo{position:sticky;bottom:0;z-index:1}
+@media (prefers-reduced-motion:no-preference){
+  #subDone.opening .gift:not(.in),#subDone.opening .sdStars,#subDone.opening .sdLv,#subDone.opening #sdP,#subDone.opening .sdNext{opacity:0}
+  #subDone.opening .sdStars,#subDone.opening .sdLv,#subDone.opening #sdP,#subDone.opening .sdNext{pointer-events:none}
+  #subDone.on.rest .sdStars,#subDone.on.rest .sdLv,#subDone.on.rest #sdP,#subDone.on.rest .sdNext{animation:sdRest var(--rdur,350ms) ease-out var(--rd,0ms) both}
+}
+@keyframes sdRest{from{opacity:0;translate:0 10px}}
+@media (prefers-reduced-motion:reduce){#subDone .sdChest .sdLid,#subDone .sdChest .sdInside,#subDone .sdGlow{transition:none}#subDone .sdFx{display:none}}
+@media (max-height:600px){#subDone .sdHero.chest{height:100px}#subDone .sdChest{width:104px;height:90px;margin-left:-64px}#subDone .gift .gIco{width:24px;height:24px}#subDone .gift b{font-size:16px}}
 @media (max-height:600px){#subDone .sdHero{height:110px}#subDone .sdHero #sdTro{width:88px;margin-left:-44px}#subDone .sdHero #sdBB{width:64px}#subDone h2{font-size:32px}}
 /* ---------- itération 19 : portes entre les sous-mondes, arrivée (veille : fins d'épisode Candy Crush, zones Royal Match) ---------- */
 .gate{position:absolute;left:0;right:0;height:0;z-index:1;pointer-events:none}
@@ -933,7 +967,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.53.0"></script>
+<script src="jeu-1.js?v=0.54.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1088,7 +1122,8 @@ html.fsOn,html.fsOn body{background:#0E1440}
     <div class="sdIn">
       <span class="sdK" id="sdK"></span>
       <h2 id="sdT"></h2>
-      <div class="sdHero" aria-hidden="true"><img id="sdTro" alt=""><img id="sdBB" alt=""></div>
+      <div class="sdHero chest" aria-hidden="true"><div class="sdChest" id="sdChest"><i class="sdGlow"></i><svg viewBox="0 0 136 116" focusable="false"><ellipse cx="68" cy="110" rx="56" ry="5" fill="rgba(0,0,0,.18)"/><path class="sdInside" d="M12 56 Q68 40 124 56 L124 62 L12 62 Z" fill="#5A2A0C"/><path class="sdInside" d="M30 58 Q68 46 106 58" fill="none" stroke="#FFD866" stroke-width="5" stroke-linecap="round"/><rect x="12" y="56" width="112" height="50" rx="9" fill="#B9651F" stroke="#5E3210" stroke-width="3"/><rect x="12" y="66" width="112" height="7" fill="#8A4A18"/><rect x="28" y="56" width="10" height="50" fill="#FFC53D" stroke="#C46F00" stroke-width="2"/><rect x="98" y="56" width="10" height="50" fill="#FFC53D" stroke="#C46F00" stroke-width="2"/><rect x="58" y="58" width="20" height="24" rx="5" fill="#FFC53D" stroke="#C46F00" stroke-width="2.5"/><circle cx="68" cy="67" r="3.2" fill="#7A3E0C"/><path d="M66.6 68.5h2.8l.9 7h-4.6z" fill="#7A3E0C"/><g class="sdLid"><path d="M12 58 V42 Q12 16 68 16 Q124 16 124 42 V58 Z" fill="#C9772E" stroke="#5E3210" stroke-width="3" stroke-linejoin="round"/><path d="M22 36 Q30 24 52 21" fill="none" stroke="#E9A25A" stroke-width="4" stroke-linecap="round"/><rect x="12" y="48" width="112" height="8" fill="#FFC53D" stroke="#C46F00" stroke-width="2"/><path d="M28 58 V22 M38 58 V20 M98 58 V20 M108 58 V22" stroke="#C46F00" stroke-width="2"/><path d="M28 58 V22 Q33 20 38 20 V58 Z M98 58 V20 Q103 20 108 22 V58 Z" fill="#FFC53D"/></g></svg><div class="sdFx" id="sdFx"></div></div><img id="sdTro" alt=""><img id="sdBB" alt=""></div>
+      <ul class="sdGifts" id="sdGifts" aria-label="Dans le coffre"></ul>
       <p class="sdStars" id="sdStars" role="img"></p>
       <ol class="sdLv" id="sdLv" aria-label="Étoiles par niveau"></ol>
       <p id="sdP"></p>
@@ -1141,13 +1176,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.53.0"></script>
-<script src="jeu-3.js?v=0.53.0"></script>
-<script src="jeu-4.js?v=0.53.0"></script>
-<script src="jeu-5.js?v=0.53.0"></script>
-<script src="jeu-6.js?v=0.53.0"></script>
-<script src="jeu-7.js?v=0.53.0"></script>
-<script src="jeu-8.js?v=0.53.0"></script>
-<script src="jeu-9.js?v=0.53.0"></script>
+<script src="jeu-2.js?v=0.54.0"></script>
+<script src="jeu-3.js?v=0.54.0"></script>
+<script src="jeu-4.js?v=0.54.0"></script>
+<script src="jeu-5.js?v=0.54.0"></script>
+<script src="jeu-6.js?v=0.54.0"></script>
+<script src="jeu-7.js?v=0.54.0"></script>
+<script src="jeu-8.js?v=0.54.0"></script>
+<script src="jeu-9.js?v=0.54.0"></script>
 </body>
 </html>

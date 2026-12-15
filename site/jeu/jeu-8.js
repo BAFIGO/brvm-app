@@ -12,6 +12,7 @@
  *  écran de victoire : étoiles qui se posent pendant que le score défile (itération 53, 0.51.0).
  *  carte : le chemin se dessine sous les pas de l'avatar, le niveau suivant s'illumine (itération 54, 0.52.0).
  *  écran d'échec : l'objectif le plus proche mis en avant, compteur qui descend (itération 55, 0.53.0).
+ *  sous-monde terminé : le coffre tombe, tremble, s'ouvre, les récompenses sortent une à une (itération 56, 0.54.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -732,8 +733,57 @@
     return p;
   }
   /* } echec55 */
+  /* coffre56 { */
+  // itération 56 (0.54.0) : coffre du sous-monde qui s'ouvre en plusieurs temps (Royal Match : le coffre tombe, tremble
+  // trois fois, saute en s'ouvrant dans un éclat de lumière, les récompenses sortent une par une). Durées en ms.
+  // Sons doux : jamais au-dessus de 0,035 (l'arpège d'avant était à 0,08).
+  var CHESTFX = {
+    maxGifts: 3,
+    drop: { at: 120, dur: 460 },
+    shake: { n: 3, at: 700, gap: 300, dur: 220, amp: [4, 7, 11] },
+    open: { after: 140, dur: 420 },
+    burst: { rays: 10, sparks: 14, dist: [70, 118], dur: 760, stagger: 18, maxDelay: 220 },
+    gift: { first: 260, gap: 380, dur: 520 },
+    rest: { after: 260, stagger: 90, dur: 350, n: 4 },
+    skipMin: 300, maxTotal: 4600,
+    sound: { knock: [196, 220, 246.94], knockDur: 0.09, knockVol: 0.03, open: [523.25, 659.25, 783.99], openDur: 0.5, openVol: 0.03,
+             hiss: [700, 3000, 0.35, 0.02], gift: [783.99, 987.77, 1174.66], giftDur: 0.22, giftVol: 0.035, oct: 0.015 }
+  };
+  /** chestPlan(n) → { n, drop: { at, dur }, shakes: [{ at, dur, amp, dir }], open: { at, dur }, burst: { at, dur,
+   *  rays: [{ a, delay }], sparks: [{ a, d, delay, dur }] }, gifts: [{ i, at, dur, land, note }], restAt,
+   *  rest: [{ i, at, dur }], sounds: [{ f, at, d, v, type }], hiss: { f0, f1, at, d, v }, skipMin, total }
+   *  ou null si n n'est pas un entier de 1 à CHESTFX.maxGifts (n = nombre de récompenses montrées). */
+  function chestPlan(n) {
+    if (typeof n !== 'number' || Math.floor(n) !== n || n < 1 || n > CHESTFX.maxGifts) return null;
+    var X = CHESTFX, S = X.sound, i, p = { n: n, drop: { at: X.drop.at, dur: X.drop.dur }, shakes: [], open: null, burst: null, gifts: [], restAt: 0, rest: [], sounds: [], hiss: null, skipMin: X.skipMin, total: 0 };
+    for (i = 0; i < X.shake.n; i++) {
+      var at = X.shake.at + i * X.shake.gap;
+      p.shakes.push({ at: at, dur: X.shake.dur, amp: X.shake.amp[i], dir: i % 2 ? -1 : 1 });
+      p.sounds.push({ f: S.knock[i], at: at, d: S.knockDur, v: S.knockVol, type: 'triangle' });
+    }
+    var last = p.shakes[p.shakes.length - 1], openAt = last.at + last.dur + X.open.after;
+    p.open = { at: openAt, dur: X.open.dur };
+    p.burst = { at: openAt, dur: X.burst.dur, rays: [], sparks: [] };
+    for (i = 0; i < X.burst.rays; i++) p.burst.rays.push({ a: Math.round(i * 360 / X.burst.rays), delay: Math.min(X.burst.maxDelay, i * X.burst.stagger) });
+    for (i = 0; i < X.burst.sparks; i++) p.burst.sparks.push({ a: Math.round(i * 360 / X.burst.sparks + (i % 3) * 7), d: X.burst.dist[i % 2], delay: Math.min(X.burst.maxDelay, i * X.burst.stagger), dur: X.burst.dur });
+    for (i = 0; i < S.open.length; i++) p.sounds.push({ f: S.open[i], at: openAt + i * 40, d: S.openDur, v: S.openVol, type: 'sine' });
+    p.hiss = { f0: S.hiss[0], f1: S.hiss[1], at: openAt, d: S.hiss[2], v: S.hiss[3] };
+    for (i = 0; i < n; i++) {
+      var g = openAt + X.gift.first + i * X.gift.gap, land = g + X.gift.dur, f = S.gift[i];
+      p.gifts.push({ i: i, at: g, dur: X.gift.dur, land: land, note: f });
+      p.sounds.push({ f: f, at: land, d: S.giftDur, v: S.giftVol, type: 'triangle' });
+      p.sounds.push({ f: f * 2, at: land, d: S.giftDur, v: S.oct, type: 'sine' });
+    }
+    p.restAt = p.gifts[n - 1].at + X.rest.after;
+    for (i = 0; i < X.rest.n; i++) p.rest.push({ i: i, at: p.restAt + i * X.rest.stagger, dur: X.rest.dur });
+    var end = Math.max(p.burst.at + X.burst.maxDelay + X.burst.dur, p.gifts[n - 1].land, p.rest[X.rest.n - 1].at + X.rest.dur, p.hiss.at + Math.round(p.hiss.d * 1000));
+    for (i = 0; i < p.sounds.length; i++) end = Math.max(end, p.sounds[i].at + Math.round(p.sounds[i].d * 1000));
+    p.total = end; // ≤ CHESTFX.maxTotal pour n = 1 à 3
+    return p;
+  }
+  /* } coffre56 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, VERSION: '0.53.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, VERSION: '0.54.0' };
 });

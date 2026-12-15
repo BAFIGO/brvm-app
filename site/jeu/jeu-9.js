@@ -2116,7 +2116,7 @@ async function endLevel(won) {
     let chest = null, newCard = -1;
     if (L.last && gained.firstTime) {
       newCard = Math.floor((n - 1) / 10);
-      chest = PR.openChest(S, newCard, now()); save();
+      chest = PR.openChest(S, newCard, now()); save(); sdGift = chest; // itération 56 : montrés par le coffre
       if (chest) { emit('chest-opened', { sub: newCard }); html += '<span class="chip"><img src="' + ASSET('pieces-or') + '" alt="">Coffre « ' + esc(L.sub) + ' » : ' + esc(chestText(chest)) + '</span>'; }
     }
     const budget = L.world === 'Budget' || L.world === 'Épargne';
@@ -2480,6 +2480,104 @@ function worldCurtainHTML(n, Lx) {
 const FLAG_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.5 4L18 12H7z" fill="#FFC53D" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const CONF_COLORS = ['#FFC53D', '#F69E23', '#E0567A', '#4FB8F5', '#2E9E6B', '#FFFFFF', '#7A5AE0'];
 let sdThen = null;
+// ---------- itération 56 : le coffre du sous-monde s'ouvre en plusieurs temps ----------
+// Veille : Royal Match (le coffre de zone tombe, tremble trois fois de plus en plus fort, saute en s'ouvrant dans un éclat
+// de lumière, les récompenses sortent une par une) ; Candy Crush (coffres d'épisode, un toucher passe la scène).
+// Le plan vient de BimCrash.effets ; les récompenses sont celles que le coffre a vraiment données (openChest, inchangé).
+// Sécurité : éléments créés par createElement, textes par textContent, image du jeu (ASSET) ; nombres vérifiés.
+let sdGift = null, sdT = [], sdAn = [], sdSkip = null;
+function chestStop() {
+  sdT.forEach(clearTimeout); sdT = [];
+  sdAn.forEach((a) => { try { a.cancel(); } catch (e) {} }); sdAn = [];
+  sdSkip = null; $('subDone').classList.remove('opening');
+  const fx = $('sdFx'); if (fx) while (fx.firstChild) fx.firstChild.remove();
+}
+function chestGifts(k) {
+  const g = sdGift && sdGift.k === k ? sdGift : null, out = [];
+  const ok = (v) => typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v > 0 && v <= 9999;
+  sdGift = null;
+  if (g && ok(g.cauris)) out.push({ kind: 'cauris', n: g.cauris });
+  if (g && ok(g.lives)) out.push({ kind: 'vies', n: g.lives });
+  out.push({ kind: 'carte', n: 1 });
+  return out;
+}
+function giftEl(x, k) {
+  const li = document.createElement('li'); li.className = 'gift g-' + x.kind;
+  const ic = document.createElement('span'); ic.className = 'gIco'; ic.setAttribute('aria-hidden', 'true');
+  if (x.kind === 'cauris') { const im = document.createElement('img'); im.src = ASSET('cauri'); im.alt = ''; ic.appendChild(im); }
+  else if (x.kind === 'vies') ic.textContent = '♥';
+  else { ic.style.setProperty('--cc', P.WORLD_COLORS[P.SUBS[k][0]]); ic.textContent = '★'; }
+  const b = document.createElement('b'), sm = document.createElement('small');
+  b.textContent = x.kind === 'carte' ? 'Carte' : '+' + x.n;
+  sm.textContent = x.kind === 'cauris' ? 'cauris' : x.kind === 'vies' ? (x.n > 1 ? 'vies' : 'vie') : 'au carnet';
+  li.setAttribute('aria-label', x.kind === 'carte' ? 'Carte « ' + P.CARDS[k].title + ' » ajoutée au carnet' : '+' + x.n + ' ' + sm.textContent);
+  li.append(ic, b, sm);
+  return li;
+}
+// Retourne true si le coffre joue ses propres sons (animation), false sinon (animations réduites ou page sans effets).
+function chestShow(k) {
+  chestStop();
+  const box = $('subDone'), ch = $('sdChest'), ul = $('sdGifts'), fx = $('sdFx'), lid = ch && ch.querySelector('.sdLid');
+  if (!ch || !ul || !fx || !lid) return false;
+  ul.textContent = '';
+  const items = chestGifts(k).map((x) => { const li = giftEl(x, k); ul.appendChild(li); return li; });
+  ch.classList.remove('open'); box.classList.remove('rest');
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const pl = FX && FX.chestPlan ? FX.chestPlan(items.length) : null;
+  const finish = () => { chestStop(); ch.classList.add('open'); items.forEach((li) => li.classList.add('in')); box.classList.add('rest'); };
+  if (RM() || !pl || !num(pl.total) || pl.gifts.length !== items.length) { finish(); return false; }
+  box.classList.add('opening');
+  const t0 = performance.now(), at = (ms, f) => { if (num(ms)) sdT.push(setTimeout(f, ms)); };
+  const anim = (el, kf, o) => { try { const a = el.animate(kf, o); sdAn.push(a); return a; } catch (e) { return null; } };
+  // 1. le coffre tombe et s'écrase un peu
+  anim(ch, [{ opacity: 0, transform: 'translateY(-130px) scale(.8)' }, { opacity: 1, transform: 'translateY(6px) scale(1.06, .92)', offset: 0.72 }, { opacity: 1, transform: 'none' }],
+    { delay: pl.drop.at, duration: pl.drop.dur, easing: 'cubic-bezier(.3, .7, .4, 1)', fill: 'backwards' });
+  // 2. trois secousses, de plus en plus fortes, chacune avec un « toc » doux
+  pl.shakes.forEach((s) => {
+    if (![s.at, s.dur, s.amp, s.dir].every(num)) return;
+    const a = s.amp * s.dir;
+    anim(ch, [{ transform: 'none' }, { transform: 'rotate(' + (-a) + 'deg) scale(1.03)' }, { transform: 'rotate(' + a + 'deg) scale(1.05)' }, { transform: 'rotate(' + (-a / 2) + 'deg)' }, { transform: 'none' }],
+      { delay: s.at, duration: s.dur, easing: 'ease-in-out' });
+  });
+  // 3. le couvercle saute (transition CSS), lumière, gerbe de rayons et d'éclats
+  at(pl.open.at, () => { ch.classList.add('open'); buzz([20, 40, 30]); });
+  pl.burst.rays.forEach((r) => {
+    if (![r.a, r.delay].every(num)) return;
+    const i = document.createElement('i'); i.className = 'cRay'; fx.appendChild(i);
+    anim(i, [{ opacity: 0, transform: 'rotate(' + r.a + 'deg) scaleY(.2)' }, { opacity: 1, transform: 'rotate(' + r.a + 'deg) scaleY(1.15)', offset: 0.35 }, { opacity: 0, transform: 'rotate(' + r.a + 'deg) scaleY(1.4)' }],
+      { delay: pl.burst.at + r.delay, duration: pl.burst.dur, easing: 'ease-out', fill: 'backwards' });
+  });
+  pl.burst.sparks.forEach((s) => {
+    if (![s.a, s.d, s.delay, s.dur].every(num)) return;
+    const i = document.createElement('i'); i.className = 'cSpk'; fx.appendChild(i);
+    const rad = s.a * Math.PI / 180, dx = Math.round(Math.sin(rad) * s.d), dy = Math.round(-Math.cos(rad) * s.d);
+    anim(i, [{ opacity: 1, transform: 'translate(0px, 0px) scale(1)' }, { opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(.3) rotate(160deg)' }],
+      { delay: pl.burst.at + s.delay, duration: s.dur, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'backwards' });
+  });
+  // 4. les récompenses sortent du coffre une par une et se posent dans la rangée
+  pl.gifts.forEach((g) => {
+    const li = items[g.i];
+    if (!li || ![g.at, g.dur].every(num)) return;
+    at(g.at, () => {
+      const a = ch.getBoundingClientRect(), b = li.getBoundingClientRect();
+      const dx = Math.round(a.left + a.width / 2 - (b.left + b.width / 2)), dy = Math.round(a.top + a.height * 0.45 - (b.top + b.height / 2));
+      li.classList.add('in');
+      if (![dx, dy].every(num)) return;
+      anim(li, [{ opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(.3)' }, { opacity: 1, transform: 'translate(' + Math.round(dx / 2) + 'px, ' + Math.round(dy / 2 - 34) + 'px) scale(1.15)', offset: 0.55 }, { opacity: 1, transform: 'none' }],
+        { duration: g.dur, easing: 'cubic-bezier(.3, .6, .4, 1)' });
+    });
+  });
+  // 5. le reste de l'écran (étoiles, niveaux, suite) arrive après le coffre
+  const rest = [box.querySelector('.sdStars'), $('sdLv'), $('sdP'), $('sdNext')];
+  pl.rest.forEach((r, j) => { const el = rest[j]; if (el && [r.at, r.dur].every(num)) { el.style.setProperty('--rd', (r.at - pl.restAt) + 'ms'); el.style.setProperty('--rdur', r.dur + 'ms'); } });
+  at(pl.restAt, () => { box.classList.remove('opening'); box.classList.add('rest'); });
+  // 6. sons doux du plan (toc, accord d'ouverture, une note par récompense)
+  pl.sounds.forEach((s) => { if ([s.f, s.at, s.d, s.v].every(num) && (s.type === 'sine' || s.type === 'triangle')) at(s.at, () => tone(s.f, s.d, s.type, s.v)); });
+  if (pl.hiss && [pl.hiss.f0, pl.hiss.f1, pl.hiss.d, pl.hiss.v, pl.hiss.at].every(num)) at(pl.hiss.at, () => hiss(pl.hiss.f0, pl.hiss.f1, pl.hiss.d, pl.hiss.v));
+  at(pl.total, () => { sdSkip = null; sdAn = []; while (fx.firstChild) fx.firstChild.remove(); });
+  sdSkip = () => { if (performance.now() - t0 >= pl.skipMin) finish(); };
+  return true;
+}
 function confetti(box) {
   box.textContent = '';
   if (RM()) return;
@@ -2544,20 +2642,23 @@ function openSubDone(k, then) {
   confetti($('sdConf'));
   sdThen = toDiplome ? () => openJourneyDone(then, true) : (then || null);
   box.hidden = false; box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');
-  [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle'), i * 120));
-  setTimeout(() => [523, 784, 1046].forEach((f) => tone(f, 0.6, 'sine', 0.04)), 700);
+  if (!chestShow(k)) { // itération 56 : sinon les sons viennent du plan du coffre
+    [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle'), i * 120));
+    setTimeout(() => [523, 784, 1046].forEach((f) => tone(f, 0.6, 'sine', 0.04)), 700);
+  }
   buzz([30, 50, 30, 50, 60]);
   emit('sub-done', { sub: k, world: worldDone });
   try { $('sdGo').focus({ preventScroll: true }); } catch (e) {}
 }
 function closeSubDone() {
   const box = $('subDone'); if (box.hidden) return;
-  box.hidden = true; box.classList.remove('on'); $('sdConf').textContent = '';
+  box.hidden = true; box.classList.remove('on'); $('sdConf').textContent = ''; chestStop(); // itération 56
   const f = sdThen; sdThen = null;
   renderMap();
   if (f) f(); else { const g = $('popGo'); if (g && !g.hidden) try { g.focus({ preventScroll: true }); } catch (e) {} }
 }
 $('sdGo').onclick = closeSubDone;
+$('subDone').addEventListener('pointerdown', (e) => { if (sdSkip && !(e.target && e.target.closest && e.target.closest('#sdGo'))) sdSkip(); }); // itération 56
 $('subDone').addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); $('sdGo').focus(); } });
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('subDone').hidden) { closeSubDone(); return; } if (e.key === 'Escape') { $('lvl').classList.remove('on'); $('carnet').classList.remove('on'); $('mission').classList.remove('on'); if ($('daily').classList.contains('on')) closeDaily(); if ($('profil').classList.contains('on')) closeProfil(); } });
