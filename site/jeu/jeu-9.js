@@ -112,6 +112,15 @@ const sfx = {
   },
   // itération 43 : derniers coups, deux notes douces qui descendent
   low: () => { if (!FX || !FX.LOW || finRun) return; const x = FX.LOW; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(20); },
+  // itération 44 : combinaison de pièces spéciales, arpège qui monte et souffle ; grave sourd si le cauri d'or en est
+  combo: (cp) => {
+    if (!FX || !FX.COMBO || !cp || !cp.kind || finRun) return;
+    const s = FX.COMBO.sound;
+    s.notes.forEach(([f, d, at]) => tone(f, d, 'sine', s.vol, at));
+    hiss(s.sweep[0], s.sweep[1], s.sweep[2], s.sweepVol, 0);
+    if (cp.shake && cp.shake.px >= 4) tone(s.thump[0], s.thump[1], 'sine', s.thumpVol, 0, 0.6);
+    buzz(cp.shake && cp.shake.px >= 5 ? 45 : 30);
+  },
   spec: (k) => {
     const x = FX && FX.special(k); if (!x) { sfx.special(); return; }
     x.notes.forEach(([f, d, at]) => tone(f, d, x.wave, x.wave === 'square' ? 0.04 : 0.07, at));
@@ -1224,8 +1233,12 @@ async function attempt(a, b) {
   if (ea && eb) { pos(ea, b[0], b[1]); pos(eb, a[0], a[1]); await wait(200); }
   goalLeft = goalsTruth(); if (!goalShown) goalShown = goalLeft.slice(); // itération 42
   const mv0 = G.moves; // itération 43
+  const pa0 = G.cells[a[0]] && G.cells[a[0]][a[1]], pb0 = G.cells[b[0]] && G.cells[b[0]][b[1]]; // itération 44
+  const cp = FX && FX.comboPlan && pa0 && pb0 && pa0.sp && pb0.sp ? FX.comboPlan(pa0.sp, pb0.sp, b, G.mask) : null;
   const res = core.play(G, a, b);
+  comboFx(cp); // itération 44 : « Grande croix ! », « Grand ménage ! »…
   for (const st of res.steps) await animateStep(st);
+  if (cp && cp.kind && !finRun && G && G.status === 'play') say(cp.say); // la bulle de la combinaison revient à la fin du coup
   renderHud();
   busy = false;
   if (G.status === 'won') return endLevel(true);
@@ -1450,6 +1463,43 @@ function beamFx(bm) {
     go(d, [{ transform: R0 + 'scaleX(0)', opacity: 1 }, { transform: R0 + 'scaleX(1)', opacity: 1, offset: 0.5 }, { transform: R0 + 'scaleX(1)', opacity: 0 }], l);
   });
   sfx.beam(bm);
+}
+// ---------- itération 44 : combinaisons de pièces spéciales ----------
+// cp = FX.comboPlan(...) : bandeau + bulle toujours ; bandes, onde de choc et tremblement seulement sans
+// « animations réduites ». Éléments créés par createElement, géométrie vérifiée (nombres finis), plafond de 20.
+function comboFx(cp) {
+  if (!cp || !cp.kind || finRun) return;
+  banner(cp.name); setBB('bimbim-joie', 'joy'); say(cp.say); sfx.combo(cp);
+  const b = $('board'); if (!b || RM() || typeof b.animate !== 'function') return;
+  if (b.querySelectorAll('.xband,.xring').length > 20) return;
+  const px = (v) => Math.round(v * 10) / 10 + 'px', num = (v) => typeof v === 'number' && isFinite(v);
+  const go = (d, kf, l) => {
+    b.appendChild(d);
+    try { d.animate(kf, { duration: l.dur, delay: l.delay || 0, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }); } catch (e) {}
+    setTimeout(() => d.remove(), (l.delay || 0) + l.dur + 80);
+  };
+  cp.bands.forEach((l) => {
+    if (![l.r, l.c, l.a, l.b, l.delay, l.dur].every(num)) return;
+    const h = l.k === 'h', th = cs * FX.COMBO.band.thick, len = (l.b - l.a + 1) * cs, o = ((h ? l.c : l.r) - l.a + 0.5) * cs;
+    const d = document.createElement('i'); d.className = 'xband ' + (h ? 'bh' : 'bv'); d.setAttribute('aria-hidden', 'true');
+    d.style.left = px(h ? l.a * cs : (l.c + 0.5) * cs - th / 2); d.style.top = px(h ? (l.r + 0.5) * cs - th / 2 : l.a * cs);
+    d.style.width = px(h ? len : th); d.style.height = px(h ? th : len);
+    d.style.transformOrigin = h ? px(o) + ' 50%' : '50% ' + px(o);
+    const s0 = h ? 'scale(0,.4)' : 'scale(.4,0)', s2 = h ? 'scale(1,.1)' : 'scale(.1,1)';
+    go(d, [{ transform: s0, opacity: 1 }, { transform: 'scale(1,1)', opacity: 1, offset: 0.45 }, { transform: s2, opacity: 0 }], l);
+  });
+  const g = cp.ring;
+  if (g && [g.r, g.c, g.size, g.dur].every(num)) {
+    const d = document.createElement('i'); d.className = 'xring'; d.setAttribute('aria-hidden', 'true');
+    const sz = g.size * cs; d.style.width = d.style.height = px(sz);
+    d.style.left = px((g.c + 0.5) * cs - sz / 2); d.style.top = px((g.r + 0.5) * cs - sz / 2);
+    go(d, [{ transform: 'scale(.15)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], { dur: g.dur, delay: 0 });
+  }
+  const k = cp.shake;
+  if (k && num(k.px) && num(k.dur) && k.px > 0 && k.px <= 8) {
+    const p = k.px;
+    try { b.animate([{ translate: '0 0' }, { translate: -p + 'px ' + p / 2 + 'px' }, { translate: p + 'px ' + -p / 2 + 'px' }, { translate: -p / 2 + 'px ' + p / 3 + 'px' }, { translate: p / 3 + 'px 0' }, { translate: '0 0' }], { duration: k.dur, easing: 'ease-out' }); } catch (e) {}
+  }
 }
 // ---------- itération 43 : alerte des derniers coups ----------
 let lowT = 0;

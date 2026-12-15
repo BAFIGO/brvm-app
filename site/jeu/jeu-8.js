@@ -2,7 +2,8 @@
 /*
  * Bim Bim Crash — effets de matière (itération 39, 0.39.0), chute progressive (itération 40, 0.40.0),
  *  entrée en scène et mélange animé (itération 41, 0.41.0), collecte vers l'objectif (itération 42, 0.42.0),
- *  rayons des pièces spéciales et alerte des derniers coups (itération 43, 0.43.0).
+ *  rayons des pièces spéciales et alerte des derniers coups (itération 43, 0.43.0),
+ *  combinaisons de pièces spéciales (itération 44, 0.44.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -269,8 +270,66 @@
     for (var i = 0; i < LOW.at.length; i++) if (now <= LOW.at[i] && prev > LOW.at[i]) return now;
     return 0;
   }
+  // itération 44 : combinaisons de pièces spéciales (Candy Crush : rayé + rayé = croix, rayé + emballé = croix
+  // géante, deux bombes de couleur = tout le plateau). Le moteur (comboSwap) fait déjà le travail ; ce plan le
+  // MONTRE : nom, bulle de Bim Bim, bandes de lumière, onde de choc, tremblement, son. Même ordre que comboSwap :
+  // cauri d'or d'abord, puis pièces d'or, puis croix (large si un Bim Bim est de la partie).
+  var COMBO = {
+    kinds: {
+      croix: { name: 'Grande croix !', say: 'Billet + billet : une ligne et une colonne !', w: 0, shake: 3, ring: 2 },
+      croixLarge: { name: 'Croix géante !', say: 'Billet + Bim Bim : 3 lignes et 3 colonnes !', w: 1, shake: 5, ring: 3 },
+      doubleBim: { name: 'Double Bim Bim !', say: 'Deux Bim Bim : 3 lignes et 3 colonnes !', w: 1, shake: 5, ring: 3 },
+      billetsPartout: { name: 'Billets partout !', say: 'Cauri d’or + billet : tout devient billet !', w: -1, shake: 5, ring: 3.5 },
+      coupMaitre: { name: 'Coup de maître !', say: 'Cauri d’or + Bim Bim : toute une nature part !', w: -1, shake: 5, ring: 3.5 },
+      envolDore: { name: 'Envol doré !', say: 'Cauri d’or + or : toute une nature s’envole !', w: -1, shake: 4, ring: 3.5 },
+      grandMenage: { name: 'Grand ménage !', say: 'Deux cauris d’or : tout le plateau part !', w: -1, shake: 7, ring: 5 },
+      tripleEnvol: { name: 'Triple envol !', say: 'Deux pièces d’or : trois envols !', w: -1, shake: 3, ring: 2.5 },
+      envolSpecial: { name: 'Envol spécial !', say: 'L’or emporte ta spéciale vers l’objectif !', w: -1, shake: 3, ring: 2.5 }
+    },
+    band: { dur: 480, stagger: 45, thick: 0.86 }, ringDur: 560, shakeDur: 380,
+    sound: { notes: [[523.25, 0.12, 0], [659.25, 0.12, 0.07], [783.99, 0.14, 0.14], [1046.5, 0.24, 0.21]], vol: 0.05,
+      sweep: [320, 2600, 0.32], sweepVol: 0.06, thump: [98, 0.28], thumpVol: 0.07 }
+  };
+  var COMBO_SP = { billetH: 1, billetV: 1, bimbim: 1, cauriOr: 1, piecesOr: 1 };
+  function comboKind(sa, sb) {
+    if (typeof sa !== 'string' || typeof sb !== 'string' || !COMBO_SP.hasOwnProperty(sa) || !COMBO_SP.hasOwnProperty(sb)) return '';
+    var bil = function (s) { return s === 'billetH' || s === 'billetV'; };
+    if (sa === 'cauriOr' && sb === 'cauriOr') return 'grandMenage';
+    if (sa === 'cauriOr' || sb === 'cauriOr') { var o = sa === 'cauriOr' ? sb : sa; return bil(o) ? 'billetsPartout' : o === 'bimbim' ? 'coupMaitre' : 'envolDore'; }
+    if (sa === 'piecesOr' && sb === 'piecesOr') return 'tripleEnvol';
+    if (sa === 'piecesOr' || sb === 'piecesOr') return 'envolSpecial';
+    if (sa === 'bimbim' && sb === 'bimbim') return 'doubleBim';
+    if (sa === 'bimbim' || sb === 'bimbim') return 'croixLarge';
+    return 'croix';
+  }
+  /**
+   * comboPlan(sa, sb, center, mask) → { kind, name, say, bands: [{ k 'h'|'v', r, c, a, b, delay, dur }],
+   *   ring: { r, c, size, dur }, shake: { px, dur }, count, total }
+   * sa, sb : pièces spéciales échangées (chaînes SP) ; center : case d'arrivée du coup [r, c] (comboSwap centre la
+   * croix sur b) ; mask : cases ouvertes. Pas une combinaison, ou entrée invalide → kind '' et rien à montrer.
+   */
+  function comboPlan(sa, sb, center, mask) {
+    var out = { kind: '', name: '', say: '', bands: [], ring: null, shake: null, count: 0, total: 0 };
+    var kind = comboKind(sa, sb);
+    if (!kind || !Array.isArray(center) || !Array.isArray(mask) || !mask.length || mask.length > 64) return out;
+    var r0 = center[0], c0 = center[1], rows = mask.length, cols = 0;
+    mask.forEach(function (m) { if (m && (typeof m === 'string' || Array.isArray(m)) && m.length > cols) cols = Math.min(64, m.length); });
+    if (!okInt(r0) || !okInt(c0) || r0 < 0 || c0 < 0 || r0 >= rows || c0 >= cols || !openAt(mask, r0, c0)) return out;
+    var K = COMBO.kinds[kind], B = COMBO.band;
+    out.kind = kind; out.name = K.name; out.say = K.say;
+    for (var d = -K.w; K.w >= 0 && d <= K.w; d++) {
+      var r = r0 + d, c = c0 + d, a, b, i, dl = Math.abs(d) * B.stagger;
+      if (r >= 0 && r < rows) { a = -1; b = -1; for (i = 0; i < cols; i++) if (openAt(mask, r, i)) { if (a < 0) a = i; b = i; } if (a >= 0) out.bands.push({ k: 'h', r: r, c: c0, a: a, b: b, delay: dl, dur: B.dur }); }
+      if (c >= 0 && c < cols) { a = -1; b = -1; for (i = 0; i < rows; i++) if (openAt(mask, i, c)) { if (a < 0) a = i; b = i; } if (a >= 0) out.bands.push({ k: 'v', r: r0, c: c, a: a, b: b, delay: dl, dur: B.dur }); }
+    }
+    out.ring = { r: r0, c: c0, size: K.ring, dur: COMBO.ringDur };
+    out.shake = { px: K.shake, dur: COMBO.shakeDur };
+    out.count = out.bands.length + 1;
+    out.total = Math.max(COMBO.ringDur, COMBO.shakeDur, out.bands.reduce(function (m, x) { return Math.max(m, x.delay + x.dur); }, 0));
+    return out;
+  }
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, VERSION: '0.43.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, VERSION: '0.44.0' };
 });
