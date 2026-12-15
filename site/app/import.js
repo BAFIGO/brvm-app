@@ -71,6 +71,16 @@
   const dlg = $("#dlg-import");
   const etape = (n) => ["choix", "lecture", "revue", "depart"].forEach((k) => ($(`.imp-${k}`, dlg).hidden = k !== n));
 
+  // Fenêtre refermée sans rien enregistrer (Annuler, Fermer, touche Échap) : l'annulation est confirmée
+  // (cahier CT-BAF-01 : CT-BAF-084 / ANO-013). « silence » : enregistrement réussi ou départ vers les formules.
+  let silence = false;
+  dlg.addEventListener("close", () => {
+    if (silence || !app) { silence = false; return; }
+    const depart = !$(".imp-depart", dlg).hidden;
+    app.toast(depart ? "Point de départ annulé." : "Import annulé.", { detail: "Aucune opération n'a été ajoutée à votre journal." });
+  });
+  dlg.addEventListener("click", (ev) => { if (ev.target.closest("[data-formules]")) silence = true; }, true);
+
   let quotaAtteint = false;
   // Pages restantes ce mois-ci, affichées avant de choisir le fichier
   function majQuotaImport() {
@@ -92,6 +102,7 @@
     $(".imp-vers-depart", dlg).hidden = !!app.operations().length;
     $("#imp-titre", dlg).textContent = "Importer un document de ma SGI";
     etape("choix");
+    silence = false;
     dlg.showModal();
   }
 
@@ -111,7 +122,7 @@
     $(".imp-depart .msg", dlg).textContent = "";
     afficherDepart();
     etape("depart");
-    if (!dlg.open) dlg.showModal();
+    if (!dlg.open) { silence = false; dlg.showModal(); }
   }
   const valeurJour = (x) => { const c = app.cours(x.code); return x.quantite > 0 ? x.quantite * (c > 0 ? c : x.pru || 0) : 0; };
   function afficherDepart() {
@@ -153,7 +164,7 @@
     b.disabled = true; b.textContent = "Enregistrement…";
     try {
       const ids = await app.ajouterOperations(ops);
-      dlg.close();
+      silence = true; dlg.close();
       app.toast("Point de départ enregistré.", { detail: "Votre suivi commence ce soir : performance et gain total partent de ce jour.",
         actions: ids?.length ? [{ label: "Annuler", fn: async () => { await app.supprimerOperations(ids); app.toast("Point de départ annulé."); } }] : [] });
       window.dispatchEvent(new CustomEvent("brvm:import", { detail: { n: ops.length } }));
@@ -367,7 +378,7 @@
     b.disabled = true; b.textContent = "Enregistrement…";
     try {
       const ids = await app.ajouterOperations(ops);
-      dlg.close();
+      silence = true; dlg.close();
       app.toast(`${ops.length > 1 ? `${ops.length} opérations importées` : "Opération importée"}`, {
         detail: "Votre journal et vos calculs sont à jour.",
         actions: ids?.length ? [{ label: "Annuler l'import", fn: async () => { await app.supprimerOperations(ids); app.toast("Import annulé."); } }] : [] });
