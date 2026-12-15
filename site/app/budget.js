@@ -758,7 +758,7 @@
           return `<li class="bu-proj"><span class="bu-tuile clair petit">${ic(P[x.icone] || P.coffre)}</span><div class="bu-op-l">
             <div class="bu-ligne"><b>${esc(x.nom)}</b><span class="small muted num bu-nw">${x.montant ? nf.format(x.garde) + " / " + F(x.montant) : F(x.garde)}</span></div>
             ${x.montant ? jauge(x.garde, x.montant, "amb") : ""}<small>${q}</small></div>
-            ${x.id !== "profil" ? `<button type="button" class="bu-suppr" data-bu="suppr-projet" data-v="${x.id}" aria-label="Retirer le projet ${esc(x.nom)}">×</button>` : ""}</li>`; }).join("")}</ul>`
+            <button type="button" class="bu-suppr" data-bu="suppr-projet" data-v="${x.id}" aria-label="Retirer le projet ${esc(x.nom)}">×</button></li>`; }).join("")}</ul>`
           : `<p class="small muted">Aucun projet pour l'instant.</p>`}
         ${(S.projets || []).some((x) => x.realise_le) ? `<p class="small good">✓ Réalisé : ${esc((S.projets || []).filter((x) => x.realise_le).map((x) => x.nom).join(", "))}</p>` : ""}
         ${S.projetsOk === false ? "" : !essentiel() && c.projets.length >= 2 ? verrouBu("Avec Découverte, 2 projets à la fois. Projets illimités avec Essentiel.")
@@ -1311,7 +1311,7 @@
     }
     else if (a === "etape3-plus-tard") { try { localStorage.setItem("bafi-etape3", String(Date.now())); } catch (e) { /* rien */ } rendre(); }
     else if (a === "ajout-projet") { if (!essentiel() && calculs().projets.length >= 2) app().voirFormules?.(); else ajouterProjet(); }
-    else if (a === "suppr-projet") { try { await app().budget.supprimerProjet(+v); S.projets = (S.projets || []).filter((x) => String(x.id) !== String(v)); app().toast("Projet retiré."); rendre(); } catch (e) { app().toast("Impossible : " + (e.message || e)); } }
+    else if (a === "suppr-projet") { try { await retirerProjet(v); app().toast("Projet retiré."); rendre(); } catch (e) { app().toast("Impossible : " + (e.message || e)); } }
     else if (a === "encourager") { b.disabled = true; try { await app().encouragerCercle(v); const c = (S.cercles || []).find((x) => String(x.id) === String(v)); if (c) c.jai_encourage = true; app().toast("👏 Votre cercle est encouragé."); rendre(); } catch (e) { b.disabled = false; app().toast("Impossible : " + (e.message || e)); } }
     else if (a === "cercle-projet" || a === "cercle-deux") {
       const pr = calculs().projets[0], nom = a === "cercle-deux" ? `${app().profil?.()?.prenom || "Nous"} à deux` : `${pr?.nom || "Notre projet"} ensemble`;
@@ -1458,6 +1458,17 @@
       serie_jours_notes: c.serie,
       mon_avenir: a ? { age: a.age, age_de_liberte_estime_si_place: a.agePlace, age_si_l_argent_dort: a.ageDort, hypothese: HYP[hypAvenir()][0] } : null,
     };
+  }
+  // Retirer un projet. Le projet choisi à la création du budget est aussi gardé dans le profil (objectif_*) :
+  // sans ce nettoyage, il réapparaissait (sans bouton ×) dès que la liste des projets était vide.
+  async function retirerProjet(id) {
+    if (id !== "profil") await app().budget.supprimerProjet(+id);
+    S.projets = (S.projets || []).filter((x) => String(x.id) !== String(id));
+    if (S.profil?.objectif_nom && (id === "profil" || !S.projets.some((x) => !x.realise_le))) {
+      const sans = { objectif_nom: null, objectif_icone: null, objectif_montant: null, objectif_date: null };
+      await app().budget.sauverProfil({ ...S.profil, ...sans });
+      S.profil = { ...S.profil, ...sans };
+    }
   }
   // projets en cours (pour la reprise d'épargne) ; un projet réalisé quitte les objectifs, il reste dans l'historique
   const projetsEnCours = () => (S.charge && S.profil ? calculs().projets.filter((x) => x.id !== "profil") : []);
