@@ -94,18 +94,17 @@
                  "Mon coffre : un seul plan, trois poches (sécurité, projets, bourse)", "Mes objectifs, Mon avenir (âge de liberté)",
                  "Séries, trophées, bilan de la semaine, rappel du soir", "1 cercle d'épargne",
                  "Suivi réel de vos placements, point du soir", "Score, diagnostic financier et tendance de chaque titre",
-                 d.questions_debut > d.questions ? `Bim Bim : ${n(d.questions_debut)} questions la 1re semaine, puis ${n(d.questions)} par mois` : `Bim Bim : ${n(d.questions)} questions par mois`,
-                 `${n(d.pages)} page${d.pages > 1 ? "s" : ""} importée${d.pages > 1 ? "s" : ""} par mois`] },
+                 d.questions_debut > d.questions ? `Bim Bim : ${n(d.questions_debut)} questions la 1re semaine, puis ${n(d.questions)} par mois` : `Bim Bim : ${n(d.questions)} questions par mois`] },
       { k: "essentiel", nom: "Essentiel", mois: o.essentiel_mois?.[1], an: o.essentiel_an?.[1], pour: "Pour épargner et investir sereinement", reco: true,
         plus: "Tout Découverte, plus :",
         points: ["Affichage détaillé du budget : enveloppes, profil réglable", "Cercles illimités et encouragements",
                  "Simulateur : la répartition de votre profil", "Ce qui fait la note de chaque titre", "Performance complète et export",
-                 `Bim Bim : ${n(e.questions)} questions par mois`, `${n(e.pages)} pages importées par mois`] },
+                 `Bim Bim : ${n(e.questions)} questions par mois`] },
       { k: "investisseur", nom: "Investisseur", mois: o.investisseur_mois?.[1], an: o.investisseur_an?.[1], pour: "Pour suivre plusieurs lignes en détail",
         plus: "Tout Essentiel, plus :",
+        // A1 : seuls les services livrés sont annoncés (comparateurs, alertes et rapport mensuel viendront avec B2 à B4)
         points: ["Analyses financières complètes et notations d'agences", "Simulateur avancé : comparer les profils, tester un montant",
-                 "Comparateurs, seuils d'alerte personnalisés, rapport mensuel",
-                 `Bim Bim : ${n(i.questions)} questions${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`, `${n(i.pages)} pages importées par mois`] },
+                 `Bim Bim : ${n(i.questions)} questions${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`] },
     ].filter((f) => f.k === "decouverte" || f.mois != null);
   }
   const libObjet = (k) => offres()[k]?.[0] || k;
