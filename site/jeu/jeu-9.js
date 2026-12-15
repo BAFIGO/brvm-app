@@ -854,8 +854,9 @@ function openLevel(n) {
   $('lvlPlay').textContent = st ? 'Rejouer' : 'Jouer';
   $('lvlPlay').disabled = !chk.ok; $('lvlPlay').style.opacity = chk.ok ? 1 : 0.45;
   $('lvl').classList.add('on'); $('lvlPlay').focus();
+  sheetFx(L); // itération 57
 }
-$('lvlClose').onclick = () => $('lvl').classList.remove('on');
+$('lvlClose').onclick = () => { sheetStop(); $('lvl').classList.remove('on'); };
 $('lvlPlay').onclick = () => {
   const n = pending, g = !!(P.level(n).tutorial && !S.stars[n]);
   if (!PR.canPlay(S, n, now()).ok) return;
@@ -863,8 +864,49 @@ $('lvlPlay').onclick = () => {
   if (bought === null) { renderBoosts(n, g); return; } // prix ou choix refusé : rien n'est débité
   boostStart = bought; boostPick = [];
   if (bought.length) { save(); emit('boosters', { n: n, count: bought.length }); }
-  $('lvl').classList.remove('on'); goLevel(n);
+  sheetStop(); $('lvl').classList.remove('on'); goLevel(n);
 };
+
+// ---------- itération 57 : la fiche du niveau se remplit (plateau case par case, obstacles, objectifs qui comptent) ----------
+let shT = [], shAn = [], shFin = [];
+function sheetStop() {
+  shT.forEach(clearTimeout); shT = [];
+  shAn.forEach((a) => { try { a.cancel(); } catch (e) {} }); shAn = [];
+  shFin.forEach((f) => { f.b.textContent = f.txt; f.b.classList.remove('cnt'); }); shFin = [];
+}
+function sheetFx(L) {
+  sheetStop();
+  if (RM() || !FX || !FX.sheetPlan || !L) return false;
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const rects = $('lvlBoardSvg') ? $('lvlBoardSvg').querySelectorAll('rect') : [];
+  const at = {}, obst = [];
+  let k = 0;
+  for (let r = 0; r < L.rows; r++) for (let c = 0; c < L.cols; c++) { // même ordre que boardPreview
+    if (!L.mask || L.mask[r][c] !== '1') continue;
+    const q = rects[k++]; if (!q) continue;
+    at[r * 64 + c] = q;
+    if (!/^p[01]$/.test(q.getAttribute('class') || '')) obst.push([r, c]); // sable, cadenas, factures, crédits
+  }
+  const bs = Array.prototype.slice.call(document.querySelectorAll('#lvlGoals .gbig b'));
+  const vals = bs.map((b) => (/^\d{1,4}$/.test(b.textContent) ? Number(b.textContent) : null));
+  const pl = FX.sheetPlan(L.rows, L.cols, L.mask, obst, vals);
+  if (!pl) return false;
+  const anim = (el, kf, o) => { try { const a = el.animate(kf, o); shAn.push(a); return a; } catch (e) { return null; } };
+  // 1. la silhouette se remplit en vague (haut-gauche → bas-droite)
+  pl.cells.forEach((x) => { const q = at[x.r * 64 + x.c]; if (q && num(x.delay) && num(x.dur)) anim(q, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.7 }, { opacity: 1, transform: 'none' }], { duration: x.dur, delay: x.delay, easing: 'ease-out', fill: 'backwards' }); });
+  // 2. les obstacles sautent un par un, une fois le plateau posé
+  pl.obst.forEach((x) => { const q = at[x.r * 64 + x.c]; if (q && num(x.delay) && num(x.dur)) anim(q, [{ transform: 'none' }, { transform: 'scale(1.45)', offset: 0.45 }, { transform: 'none' }], { duration: x.dur, delay: x.delay, easing: 'ease-in-out' }); });
+  // 3. les nombres des grandes cases montent jusqu'à leur valeur (le CSS de l'itération 17 les fait entrer)
+  pl.boxes.forEach((x) => {
+    const b = bs[x.i]; if (!b || x.to === null || !x.ticks.length) return;
+    shFin.push({ b: b, txt: b.textContent }); b.classList.add('cnt'); b.textContent = '0';
+    x.ticks.forEach((tk) => { if (num(tk.v) && num(tk.at)) shT.push(setTimeout(() => { b.textContent = String(tk.v); }, tk.at)); });
+  });
+  // 4. sons doux, seulement si la fiche est encore ouverte
+  pl.sounds.forEach((s) => { if ([s.f, s.at, s.d, s.v].every(num)) shT.push(setTimeout(() => { if ($('lvl').classList.contains('on')) tone(s.f, s.d, 'sine', s.v); }, s.at)); });
+  shT.push(setTimeout(() => { shFin.forEach((f) => { f.b.textContent = f.txt; f.b.classList.remove('cnt'); }); shFin = []; shAn = []; shT = []; }, pl.total + 40));
+  return true;
+}
 
 // ---------- plateau ----------
 let G = null, L = null, busy = false, els = {}, cs = 48, sel = null, idleT = 0, hintM = null, hintE = [], extraUsed = false;

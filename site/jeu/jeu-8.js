@@ -13,6 +13,7 @@
  *  carte : le chemin se dessine sous les pas de l'avatar, le niveau suivant s'illumine (itération 54, 0.52.0).
  *  écran d'échec : l'objectif le plus proche mis en avant, compteur qui descend (itération 55, 0.53.0).
  *  sous-monde terminé : le coffre tombe, tremble, s'ouvre, les récompenses sortent une à une (itération 56, 0.54.0).
+ *  fiche du niveau : la silhouette du plateau se remplit, les objectifs comptent jusqu'à leur nombre (itération 57, 0.55.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -782,8 +783,76 @@
     return p;
   }
   /* } coffre56 */
+  /* fiche57 { */
+  // itération 57 (0.55.0) : fiche du niveau qui se remplit (Royal Match / Candy Crush : le plateau se pose case par case,
+  // les obstacles sautent en dernier, les objectifs arrivent un par un avec une note douce). Durées en ms.
+  // Les grandes cases gardent les moments du CSS de l'itération 17 (120 ms + 70 ms × rang, durée 380 ms).
+  var SHEET = {
+    maxRows: 12, maxCols: 12,
+    wave: { at: 140, per: 26, dur: 240, maxDelay: 520 },
+    obst: { after: 60, stagger: 25, max: 10, dur: 340 },
+    goals: { first: 120, gap: 70, pop: 380, count: 420, steps: 8, max: 5, maxValue: 9999 },
+    sound: { notes: [659.25, 783.99, 880, 1046.5, 1174.66], dur: 0.14, vol: 0.018, fill: 1318.51, fillDur: 0.2, fillVol: 0.012 },
+    maxTotal: 1600
+  };
+  function sheetInt(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
+  /** sheetPlan(lignes, colonnes, masque, obstacles, valeurs) → { cells: [{ r, c, delay, dur }], waveEnd,
+   *  obst: [{ r, c, delay, dur }], boxes: [{ i, at, pop, to, ticks: [{ v, at }] }], sounds: [{ f, at, d, v }], total }
+   *  ou null si les dimensions ou le masque sont invalides. masque = tableau de chaînes ('1' = case ouverte) ;
+   *  obstacles = [[r, c], …] (cases ouvertes seulement, les autres sont ignorées) ; valeurs = nombres des grandes cases
+   *  (coups puis objectifs) : un entier 0..9999 compte depuis 0, toute autre valeur (« Tout ») ne compte pas (to null). */
+  function sheetPlan(rows, cols, mask, obst, values) {
+    var X = SHEET, i, r, c;
+    if (!sheetInt(rows, 1, X.maxRows) || !sheetInt(cols, 1, X.maxCols) || !Array.isArray(mask) || mask.length !== rows) return null;
+    for (r = 0; r < rows; r++) if (typeof mask[r] !== 'string' || mask[r].length !== cols) return null;
+    var p = { cells: [], waveEnd: 0, obst: [], boxes: [], sounds: [], total: 0 }, seen = {};
+    for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) {
+      if (mask[r].charAt(c) !== '1') continue;
+      var d = X.wave.at + Math.min(X.wave.maxDelay, (r + c) * X.wave.per);
+      p.cells.push({ r: r, c: c, delay: d, dur: X.wave.dur });
+      p.waveEnd = Math.max(p.waveEnd, d + X.wave.dur);
+    }
+    if (!p.cells.length) return null;
+    var list = Array.isArray(obst) ? obst : [];
+    for (i = 0; i < list.length; i++) {
+      var o = list[i];
+      if (!Array.isArray(o) || !sheetInt(o[0], 0, rows - 1) || !sheetInt(o[1], 0, cols - 1) || mask[o[0]].charAt(o[1]) !== '1') continue;
+      var k = o[0] * 64 + o[1];
+      if (seen[k]) continue;
+      seen[k] = 1;
+      var j = Math.min(p.obst.length, X.obst.max - 1);
+      p.obst.push({ r: o[0], c: o[1], delay: p.waveEnd + X.obst.after + j * X.obst.stagger, dur: X.obst.dur });
+    }
+    var vals = Array.isArray(values) ? values.slice(0, X.goals.max) : [];
+    for (i = 0; i < vals.length; i++) {
+      var at = X.goals.first + i * X.goals.gap, b = { i: i, at: at, pop: X.goals.pop, to: null, ticks: [] };
+      if (sheetInt(vals[i], 0, X.goals.maxValue)) {
+        b.to = vals[i];
+        var t0 = at + Math.round(X.goals.pop / 2), last = -1;
+        for (var s = 0; s <= X.goals.steps; s++) {
+          var x = s / X.goals.steps, v = Math.round(b.to * (1 - Math.pow(1 - x, 3)));
+          if (v === last) continue;
+          last = v;
+          b.ticks.push({ v: v, at: t0 + Math.round(s * X.goals.count / X.goals.steps) });
+        }
+      }
+      p.boxes.push(b);
+      p.sounds.push({ f: X.sound.notes[Math.min(i, X.sound.notes.length - 1)], at: at + Math.round(X.goals.pop * 0.4), d: X.sound.dur, v: X.sound.vol });
+    }
+    p.sounds.push({ f: X.sound.fill, at: p.waveEnd, d: X.sound.fillDur, v: X.sound.fillVol });
+    var end = p.waveEnd;
+    for (i = 0; i < p.obst.length; i++) end = Math.max(end, p.obst[i].delay + p.obst[i].dur);
+    for (i = 0; i < p.boxes.length; i++) {
+      end = Math.max(end, p.boxes[i].at + p.boxes[i].pop);
+      if (p.boxes[i].ticks.length) end = Math.max(end, p.boxes[i].ticks[p.boxes[i].ticks.length - 1].at);
+    }
+    for (i = 0; i < p.sounds.length; i++) end = Math.max(end, p.sounds[i].at + Math.round(p.sounds[i].d * 1000));
+    p.total = Math.min(end, X.maxTotal);
+    return p;
+  }
+  /* } fiche57 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, VERSION: '0.54.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, SHEET: SHEET, sheetPlan: sheetPlan, VERSION: '0.55.0' };
 });
