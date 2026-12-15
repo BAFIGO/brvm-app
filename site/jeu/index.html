@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.56.0">
+<meta name="bim-crash-version" content="0.57.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -347,6 +347,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #splash .btn{position:relative;flex:none;width:min(280px,100%);min-height:60px;font-size:26px}
 #splash .who{position:relative;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.12);border-radius:999px;padding:5px 14px 5px 5px;font-weight:700}
 #splash .who .av{width:40px;height:40px}
+/* itération 59 : l'écran d'accueil entre en scène */
+#splash .logo i.ltr{display:inline-block;font-style:normal;transform-origin:50% 100%}
+#splash.entering .pcs img{animation:none}
+#splash.idle .logo i.ltr{animation:ltrWave 4.2s ease-in-out infinite;animation-delay:calc(var(--i, 0) * 60ms)}
+#splash.idle #splGo{animation:splBreath 2.2s ease-in-out infinite}
+@keyframes ltrWave{0%,12%,100%{transform:none}5%{transform:translateY(-7px) scale(1.04,.96)}}
+@keyframes splBreath{50%{filter:brightness(1.12) drop-shadow(0 0 10px rgba(255,197,61,.65))}}
+@media (prefers-reduced-motion:reduce){#splash.idle .logo i.ltr,#splash.idle #splGo{animation:none}}
 .avpick{display:flex;gap:12px;justify-content:center;margin:6px 0 10px}
 .avpick button{width:78px;height:78px;padding:4px;border-radius:50%;background:#fff;box-shadow:0 3px 0 #C9CBE6;border:3px solid transparent}
 .avpick button[aria-pressed="true"]{border-color:var(--amb);box-shadow:0 0 0 4px rgba(246,158,35,.35)}
@@ -978,7 +986,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.56.0"></script>
+<script src="jeu-1.js?v=0.57.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1187,13 +1195,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.56.0"></script>
-<script src="jeu-3.js?v=0.56.0"></script>
-<script src="jeu-4.js?v=0.56.0"></script>
-<script src="jeu-5.js?v=0.56.0"></script>
-<script src="jeu-6.js?v=0.56.0"></script>
-<script src="jeu-7.js?v=0.56.0"></script>
-<script src="jeu-8.js?v=0.56.0"></script>
-<script src="jeu-9.js?v=0.56.0"></script>
+<script src="jeu-2.js?v=0.57.0"></script>
+<script src="jeu-3.js?v=0.57.0"></script>
+<script src="jeu-4.js?v=0.57.0"></script>
+<script src="jeu-5.js?v=0.57.0"></script>
+<script src="jeu-6.js?v=0.57.0"></script>
+<script src="jeu-7.js?v=0.57.0"></script>
+<script src="jeu-8.js?v=0.57.0"></script>
+<script src="jeu-9.js?v=0.57.0"></script>
 </body>
 </html>

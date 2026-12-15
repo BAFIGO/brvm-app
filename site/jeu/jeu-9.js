@@ -2358,7 +2358,84 @@ function renderSplash() {
   $('splBody').append(fp);
   setTimeout(() => { try { $('splGo').focus(); } catch (e) {} }, 50);
 }
+// ---------- itération 59 : l'écran d'accueil entre en scène ----------
+// Veille : Candy Crush (le logo arrive lettre par lettre en rebondissant, le personnage saute dans le décor, les
+// bonbons apparaissent un à un, « Jouer » s'allume en dernier puis respire) ; Royal Match / Toon Blast (écran titre
+// de moins de 2 s, un toucher le termine, bouton utilisable tout de suite).
+// Le plan vient de BimCrash.effets. Aucun son (pas de son avant le premier toucher). Le texte du titre ne change pas :
+// chaque lettre passe dans un <i class="ltr"> créé par createElement (textContent).
+// Sécurité : createElement / textContent seulement ; nombres du plan vérifiés ; --i = entier.
+let spT = [], spAn = [], spSkip = null;
+function splashStop(done) {
+  spT.forEach(clearTimeout); spT = [];
+  spAn.forEach((a) => { try { a.cancel(); } catch (e) {} }); spAn = [];
+  spSkip = null;
+  const sp = $('splash'); if (!sp) return;
+  sp.classList.remove('entering');
+  if (done) sp.classList.add('idle'); else sp.classList.remove('idle');
+}
+function splashLetters() {
+  const t = $('splT'); if (!t) return [];
+  if (!t.querySelector('i.ltr')) {
+    const split = (node) => {
+      const frag = document.createDocumentFragment();
+      for (const ch of node.nodeValue) {
+        if (/\s/.test(ch)) { frag.append(ch); continue; }
+        const i = document.createElement('i'); i.className = 'ltr'; i.textContent = ch; frag.append(i);
+      }
+      node.replaceWith(frag);
+    };
+    const texts = [], walk = (n) => n.childNodes.forEach((c) => { if (c.nodeType === 3) texts.push(c); else if (c.nodeType === 1) walk(c); });
+    walk(t); texts.forEach(split);
+  }
+  const L = [...t.querySelectorAll('i.ltr')];
+  L.forEach((e, k) => e.style.setProperty('--i', String(k)));
+  return L;
+}
+function splashShow() {
+  splashStop(false);
+  const sp = $('splash');
+  if (!sp || sp.hidden || RM() || !FX || !FX.splashPlan) return false;
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const L = splashLetters(), t = $('splT'), gi = L.findIndex((e) => e.parentNode !== t);
+  const pcs = [...$('splPcs').children], pick = [...sp.querySelectorAll('#splPick label')], who = sp.querySelector('#splBody .who');
+  const pl = FX.splashPlan(L.length, gi < 0 ? L.length : gi, pcs.length, pick.length);
+  if (!pl || !num(pl.total)) return false;
+  sp.classList.add('entering');
+  const t0 = performance.now(), at = (ms, f) => { if (num(ms)) spT.push(setTimeout(f, ms)); };
+  const anim = (el, kf, o) => { if (!el) return null; try { const a = el.animate(kf, o); spAn.push(a); return a; } catch (e) { return null; } };
+  const finish = () => splashStop(true);
+  // 1. les rayons s'allument (opacité seulement : ils tournent déjà en CSS)
+  if ([pl.sun.at, pl.sun.dur].every(num)) anim(sp.querySelector('.sun'), [{ opacity: 0 }, { opacity: 1 }], { delay: pl.sun.at, duration: pl.sun.dur, easing: 'ease-out', fill: 'backwards' });
+  // 2. le titre tombe lettre par lettre en rebondissant (« Crash » en or juste après)
+  pl.letters.forEach((s) => {
+    const e = L[s.i]; if (!e || ![s.at, s.dur, s.drop].every(num)) return;
+    anim(e, [{ opacity: 0, transform: 'translateY(' + (-s.drop) + 'px) scale(.5)' }, { opacity: 1, transform: 'translateY(5px) scale(1.08, .86)', offset: 0.6 },
+      { opacity: 1, transform: 'translateY(-3px) scale(.97, 1.04)', offset: 0.8 }, { opacity: 1, transform: 'none' }],
+      { delay: s.at, duration: s.dur, easing: 'cubic-bezier(.3, .7, .4, 1)', fill: 'backwards' });
+  });
+  // 3. Bim Bim saute dans la scène
+  if ([pl.hero.at, pl.hero.dur, pl.hero.drop].every(num)) anim($('splHero'), [{ opacity: 0, transform: 'translateY(' + (-pl.hero.drop) + 'px) scale(.8)' },
+    { opacity: 1, transform: 'translateY(8px) scale(1.1, .86)', offset: 0.55 }, { opacity: 1, transform: 'translateY(-10px) scale(.96, 1.05)', offset: 0.75 }, { opacity: 1, transform: 'none' }],
+    { delay: pl.hero.at, duration: pl.hero.dur, easing: 'cubic-bezier(.3, .7, .4, 1)', fill: 'backwards' });
+  // 4. les pièces du jeu surgissent une à une
+  pl.pieces.forEach((s) => { if (pcs[s.i] && [s.at, s.dur].every(num)) anim(pcs[s.i], [{ opacity: 0, transform: 'scale(0) rotate(-40deg)' }, { opacity: 1, transform: 'scale(1.25) rotate(8deg)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { delay: s.at, duration: s.dur, easing: 'ease-out', fill: 'backwards' }); });
+  // 5. le badge du joueur arrive, son avatar fait un bond (ou, 1re visite, les avatars proposés un par un)
+  if (pl.who && who && [pl.who.at, pl.who.dur, pl.who.hopAt, pl.who.hopDur].every(num)) {
+    anim(who, [{ opacity: 0, transform: 'translateY(16px) scale(.9)' }, { opacity: 1, transform: 'none' }], { delay: pl.who.at, duration: pl.who.dur, easing: 'cubic-bezier(.3, 1.4, .5, 1)', fill: 'backwards' });
+    anim(who.querySelector('.av'), [{ transform: 'none' }, { transform: 'translateY(-10px) scale(1.12)', offset: 0.4 }, { transform: 'translateY(0) scale(.95, 1.05)', offset: 0.7 }, { transform: 'none' }], { delay: pl.who.hopAt, duration: pl.who.hopDur, easing: 'ease-in-out' });
+  }
+  pl.pick.forEach((s) => { if (pick[s.i] && [s.at, s.dur].every(num)) anim(pick[s.i], [{ opacity: 0, transform: 'translateY(14px) scale(.7)' }, { opacity: 1, transform: 'scale(1.06)', offset: 0.65 }, { opacity: 1, transform: 'none' }], { delay: s.at, duration: s.dur, easing: 'ease-out', fill: 'backwards' }); });
+  const txt = sp.querySelector('#splBody > p');
+  if (txt && num(pl.btn.at)) anim(txt, [{ opacity: 0 }, { opacity: 1 }], { delay: pl.pick.length ? pl.sun.at : pl.btn.at, duration: 300, fill: 'backwards' });
+  // 6. « Jouer » s'allume en dernier (lumière et opacité seulement : sa taille ne bouge pas, il reste cliquable)
+  if ([pl.btn.at, pl.btn.dur].every(num)) [$('splGo'), $('splFs')].forEach((b) => anim(b, [{ opacity: 0, filter: 'brightness(1)' }, { opacity: 1, filter: 'brightness(1.5)', offset: 0.5 }, { opacity: 1, filter: 'brightness(1)' }], { delay: pl.btn.at, duration: pl.btn.dur, easing: 'ease-out', fill: 'backwards' }));
+  at(pl.total, finish);
+  spSkip = () => { if (performance.now() - t0 >= pl.skipMin) finish(); };
+  return true;
+}
 function closeSplash() {
+  splashStop(false); // itération 59
   if (settings.fs && FS.can() && !FS.el()) FS.enter(); // dans le geste « Jouer » : exigé par les navigateurs
   if (!profil.set) { profil.set = true; saveProfil(); }
   sfx.win();
@@ -3027,6 +3104,8 @@ function compacter() {
 paintToggles();
 renderMap();
 renderSplash();
+splashShow(); // itération 59 : l'écran d'accueil entre en scène
+$('splash').addEventListener('pointerdown', (e) => { if (spSkip && !(e.target.closest && e.target.closest('button, input, label'))) spSkip(); }); // un toucher termine la scène
 // la mise en page compacte ne doit jamais empêcher le jeu de démarrer
 try { compacter(); } catch (e) { setTimeout(() => { throw e; }); }
 }

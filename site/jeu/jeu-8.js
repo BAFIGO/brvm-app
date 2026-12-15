@@ -15,6 +15,7 @@
  *  sous-monde terminé : le coffre tombe, tremble, s'ouvre, les récompenses sortent une à une (itération 56, 0.54.0).
  *  fiche du niveau : la silhouette du plateau se remplit, les objectifs comptent jusqu'à leur nombre (itération 57, 0.55.0).
  *  nouveau monde : la porte se déverrouille, s'entrouvre, les sous-mondes arrivent un par un (itération 58, 0.56.0).
+ *  écran d'accueil en scène : le titre tombe lettre par lettre, Bim Bim saute, « Jouer » s'allume (itération 59, 0.57.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -914,8 +915,52 @@
     return p;
   }
   /* } porte58 */
+  /* accueil59 { */
+  // itération 59 (0.57.0) : l'écran d'accueil entre en scène (Candy Crush : le logo arrive lettre par lettre en
+  // rebondissant, le personnage saute dans le décor, le bouton « Jouer » s'allume en dernier ; Royal Match : écran
+  // titre de moins de 2 s qu'un toucher termine). Durées en ms. Aucun son : pas de son avant le premier toucher.
+  var SPLASHFX = {
+    maxLetters: 16, maxPieces: 6, maxPick: 4,
+    sun: { at: 0, dur: 700 },
+    letters: { at: 60, stagger: 45, dur: 560, drop: 48, gold: 90, maxDelay: 640 },
+    hero: { at: 220, dur: 700, drop: 120 },
+    pieces: { at: 620, stagger: 85, dur: 420 },
+    who: { at: 760, dur: 460, hop: 300, hopDur: 480 },
+    pick: { at: 760, stagger: 90, dur: 420 },
+    btn: { at: 940, dur: 480 },
+    idle: { wave: 4200, step: 60 },
+    skipMin: 200, maxTotal: 2000
+  };
+  function splInt(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
+  /** splashPlan(lettres, debutOr, pieces, avatars) → { sun: { at, dur }, letters: [{ i, at, dur, drop, gold }],
+   *  hero: { at, dur, drop }, pieces: [{ i, at, dur }], who: { at, dur, hopAt, hopDur } | null, pick: [{ i, at, dur }],
+   *  btn: { at, dur }, idle: { at, wave, step }, skipMin, total } ou null si lettres n'est pas un entier
+   *  1..SPLASHFX.maxLetters, debutOr un entier 0..lettres, pieces 0..maxPieces ou avatars 0..maxPick.
+   *  debutOr = rang de la 1re lettre dorée (« Crash ») ; avatars = 0 → badge du joueur, sinon choix des avatars. */
+  function splashPlan(nL, gold, nP, nPick) {
+    var X = SPLASHFX, i;
+    if (!splInt(nL, 1, X.maxLetters) || !splInt(gold, 0, nL) || !splInt(nP, 0, X.maxPieces) || !splInt(nPick, 0, X.maxPick)) return null;
+    var p = { sun: { at: X.sun.at, dur: X.sun.dur }, letters: [], hero: { at: X.hero.at, dur: X.hero.dur, drop: X.hero.drop },
+      pieces: [], who: null, pick: [], btn: { at: X.btn.at, dur: X.btn.dur }, idle: null, skipMin: X.skipMin, total: 0 };
+    for (i = 0; i < nL; i++) {
+      var g = i >= gold;
+      p.letters.push({ i: i, at: X.letters.at + Math.min(X.letters.maxDelay, i * X.letters.stagger) + (g ? X.letters.gold : 0), dur: X.letters.dur, drop: X.letters.drop, gold: g });
+    }
+    for (i = 0; i < nP; i++) p.pieces.push({ i: i, at: X.pieces.at + i * X.pieces.stagger, dur: X.pieces.dur });
+    if (nPick) for (i = 0; i < nPick; i++) p.pick.push({ i: i, at: X.pick.at + i * X.pick.stagger, dur: X.pick.dur });
+    else p.who = { at: X.who.at, dur: X.who.dur, hopAt: X.who.at + X.who.hop, hopDur: X.who.hopDur };
+    var end = Math.max(p.sun.at + p.sun.dur, p.hero.at + p.hero.dur, p.btn.at + p.btn.dur);
+    for (i = 0; i < nL; i++) end = Math.max(end, p.letters[i].at + p.letters[i].dur);
+    for (i = 0; i < nP; i++) end = Math.max(end, p.pieces[i].at + p.pieces[i].dur);
+    for (i = 0; i < nPick; i++) end = Math.max(end, p.pick[i].at + p.pick[i].dur);
+    if (p.who) end = Math.max(end, p.who.at + p.who.dur, p.who.hopAt + p.who.hopDur);
+    p.total = end; // ≤ SPLASHFX.maxTotal
+    p.idle = { at: end, wave: X.idle.wave, step: X.idle.step };
+    return p;
+  }
+  /* } accueil59 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, SHEET: SHEET, sheetPlan: sheetPlan, GATEFX: GATEFX, gatePlan: gatePlan, VERSION: '0.56.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, FAIL: FAIL, failFocus: failFocus, failPlan: failPlan, CHESTFX: CHESTFX, chestPlan: chestPlan, SHEET: SHEET, sheetPlan: sheetPlan, GATEFX: GATEFX, gatePlan: gatePlan, SPLASHFX: SPLASHFX, splashPlan: splashPlan, VERSION: '0.57.0' };
 });
