@@ -100,6 +100,9 @@ const sfx = {
     hiss(s.up[0], s.up[1], s.up[2], s.vol, 0); hiss(s.down[0], s.down[1], s.down[2], s.vol, at);
     tone(s.chime[0], s.chime[1], 'sine', s.chime[2], at); tone(s.chime[0] * 1.5, s.chime[1], 'sine', s.chime[2] * 0.8, at + 0.08);
   },
+  // itération 42 : « tic » doux à l'arrivée d'une pièce sur l'objectif, accord de trois notes quand il est atteint
+  goalTick: (f) => { if (!FX || !FX.COLLECT || !(f > 0) || finRun) return; const x = FX.COLLECT.tick; tone(f, x.dur, 'sine', x.vol); },
+  goalDone: () => { if (!FX || !FX.COLLECT || finRun) return; const x = FX.COLLECT.done; x.notes.forEach(([f, d, at]) => tone(f, d, 'sine', x.vol, at)); buzz(18); },
   spec: (k) => {
     const x = FX && FX.special(k); if (!x) { sfx.special(); return; }
     x.notes.forEach(([f, d, at]) => tone(f, d, x.wave, x.wave === 'square' ? 0.04 : 0.07, at));
@@ -787,7 +790,7 @@ function startLevel(n, introAt) { // itération 41 : introAt = délai avant l'en
   const t = document.createElement('span'); t.textContent = 'Niveau ' + n + ' · ' + (L.last ? 'Grande étape' : L.label);
   const sm = document.createElement('small'); sm.textContent = L.world + ' · ' + L.sub + ' · plateau ' + (L.shape && L.shape !== 'carré' ? L.shape + ' ' : '') + L.rows + ' × ' + L.cols;
   $('gLabel').append(t, sm);
-  buildBoard(); renderHud();
+  goalsReset(); buildBoard(); renderHud(); // itération 42
   const spg = L.goals.find((x) => x.kind === 'special');
   const HOW = { billet: '4 pareilles alignées font un billet', bimbim: 'un L ou un T fait venir Bim Bim', cauri: '5 pareilles alignées font un cauri d’or', or: '4 pareilles en carré font des pièces d’or' };
   say(guide ? L.tutorial.text : spg ? 'Défi : ' + goalText(L, spg).toLowerCase() + '. Rappel : ' + HOW[spg.sp] + '.' : L.tip);
@@ -1094,10 +1097,13 @@ function drawPieces(grid, falls, fp) {
 }
 function renderHud() {
   const mv = $('gMoves'); mv.querySelector('b').textContent = G.moves; mv.classList.toggle('low', G.moves <= 5);
-  $('gGoals').innerHTML = G.goals.map((x) => {
-    const left = Math.max(0, x.n - x.done);
+  const truth = goalsTruth(); // itération 42 : pendant un vol, le compteur d'un objectif « ramasse » attend l'arrivée des pièces
+  if (!goalPend || !goalShown || goalShown.length !== truth.length) goalShown = truth.slice();
+  $('gGoals').innerHTML = G.goals.map((x, i) => {
+    const left = x.kind === 'collect' ? Math.max(truth[i], goalShown[i]) : truth[i];
     return '<span class="goal' + (left ? '' : ' ok') + '" aria-label="' + goalName(L, x) + ' : encore ' + left + '">' + goalIcon(L, x) + '<em>' + (left ? left : '✓') + '</em></span>';
   }).join('');
+  goalsCelebrate(); // itération 42
   $('gScore').textContent = G.score.toLocaleString('fr-FR');
   const max = L.stars[2] * 1.1;
   $('gSBar').style.width = Math.min(100, G.score / max * 100) + '%';
@@ -1207,6 +1213,7 @@ async function attempt(a, b) {
     busy = false; armIdle(); return;
   }
   if (ea && eb) { pos(ea, b[0], b[1]); pos(eb, a[0], a[1]); await wait(200); }
+  goalLeft = goalsTruth(); if (!goalShown) goalShown = goalLeft.slice(); // itération 42
   const res = core.play(G, a, b);
   for (const st of res.steps) await animateStep(st);
   renderHud();
@@ -1297,6 +1304,7 @@ async function animateStep(st) {
   st.removed.forEach((p) => { const e = els[p.id]; if (e) e.classList.add('pop'); });
   const fp = FX ? FX.plan(st.removed, L.pieces, st.combo) : null; // itération 39 : son et éclats selon la matière
   sfx.nature(fp, st.combo); if (fp) sparks(fp.sparks);
+  collectFly(st); // itération 42 : les pièces demandées s'envolent vers l'objectif
   if (st.lockOpened && st.lockOpened.length) sfx.spec('cadenas');
   if (st.creditPaid && st.creditPaid.length) sfx.spec('credit'); else if (st.boxPaid && st.boxPaid.length) sfx.spec('facture');
   if (st.spawned.length && !finRun) {
@@ -1327,6 +1335,77 @@ async function animateStep(st) {
   if (st.box) syncBoxes(st.box, st.credit); // itérations 33 et 38
   G && renderHudLight(st);
   await wait(fl && fl.count ? Math.max(260, fl.total + 40) : 260);
+}
+// ---------- itération 42 : collecte vers l'objectif ----------
+// goalLeft : ce qui reste (selon le moteur) au début du coup, puis après chaque étape planifiée ;
+// goalShown : ce que montrent les pastilles (il baisse quand une pièce arrive) ; goalPend : vols en cours.
+let goalLeft = null, goalShown = null, goalPend = 0, goalK = 0, goalOk = [];
+function goalsTruth() { return G ? G.goals.map((x) => Math.max(0, x.n - x.done)) : []; }
+function goalsReset() {
+  goalK++; goalPend = 0; goalLeft = null; goalShown = null;
+  goalOk = G ? G.goals.map((x) => x.done >= x.n) : [];
+  const gm = $('game'); if (gm) gm.querySelectorAll('.gfly').forEach((e) => e.remove());
+}
+function goalChip(i) { const g = $('gGoals'); return g && g.children[i] ? g.children[i] : null; }
+function goalWrite(i, v) {
+  const ch = goalChip(i), x = G && G.goals[i]; if (!ch || !x) return;
+  const em = ch.querySelector('em'); if (em) em.textContent = v ? String(v) : '✓';
+  ch.classList.toggle('ok', !v); ch.setAttribute('aria-label', goalName(L, x) + ' : encore ' + v);
+}
+function goalAnim(i, cls) {
+  const ch = goalChip(i); if (!ch) return;
+  ch.classList.remove('bump', 'fini'); void ch.offsetWidth; ch.classList.add(cls);
+  setTimeout(() => ch.classList.remove(cls), cls === 'fini' ? 650 : 320);
+}
+// un objectif qui vient d'être atteint (n'importe quel type) : halo vert et accord doux, une seule fois par partie
+function goalsCelebrate() {
+  if (!G) return;
+  const truth = goalsTruth();
+  G.goals.forEach((x, i) => {
+    const shown = x.kind === 'collect' && goalPend && goalShown ? Math.max(truth[i], goalShown[i]) : truth[i];
+    if (!shown && !goalOk[i]) { goalOk[i] = true; goalAnim(i, 'fini'); sfx.goalDone(); }
+  });
+}
+function goalLanded(f, k) {
+  if (k !== goalK || !G || !goalShown) return;
+  goalShown[f.i] = Math.max(0, goalShown[f.i] - f.n);
+  const v = Math.max(goalsTruth()[f.i], goalShown[f.i]);
+  goalWrite(f.i, v);
+  if (!v && !goalOk[f.i]) { goalOk[f.i] = true; goalAnim(f.i, 'fini'); sfx.goalDone(); }
+  else if (!f.silent) { goalAnim(f.i, 'bump'); sfx.goalTick(f.note); }
+  goalPend = Math.max(0, goalPend - 1);
+  if (!goalPend && !busy) renderHud();
+}
+function collectFly(st) {
+  if (!FX || !FX.collectPlan || !G || !goalLeft || finRun || !st.removed || !st.removed.length) return;
+  const pl = FX.collectPlan(st.removed, G.goals, goalLeft);
+  if (!pl.dec.some((d) => d > 0)) return;
+  pl.dec.forEach((d, i) => { goalLeft[i] = Math.max(0, goalLeft[i] - d); });
+  const k = goalK, gm = $('game'), fly = !RM() && gm && typeof gm.animate === 'function';
+  goalPend += pl.flights.length;
+  if (!fly) { pl.flights.forEach((f) => goalLanded(Object.assign({}, f, { silent: true }), k)); return; } // animations réduites : le compteur suit chaque étape
+  const gr = gm.getBoundingClientRect();
+  pl.flights.forEach((f) => {
+    const ch = goalChip(f.i), ico = ch && ch.querySelector('img,.ico'), cell = $('cell' + f.r + '_' + f.c);
+    if (f.silent || !ico || !cell) { goalLanded(f, k); return; }
+    const a = cell.getBoundingClientRect(), b = ico.getBoundingClientRect(), sz = Math.round(Math.max(20, Math.min(a.width * 0.86, 44)));
+    const d = document.createElement('div'); d.className = 'gfly'; d.setAttribute('aria-hidden', 'true');
+    d.appendChild(ico.cloneNode(true)); d.style.width = d.style.height = sz + 'px';
+    const x0 = a.left - gr.left + (a.width - sz) / 2, y0 = a.top - gr.top + (a.height - sz) / 2;
+    const x1 = b.left - gr.left + (b.width - sz) / 2, y1 = b.top - gr.top + (b.height - sz) / 2;
+    const side = f.c % 2 ? 1 : -1, mx = x0 + (x1 - x0) * 0.3 + side * Math.min(60, sz * 1.2), my = y0 + (y1 - y0) * 0.5;
+    const T = (x, y, s) => 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) scale(' + s + ')';
+    d.style.transform = T(x0, y0, 1); d.style.opacity = '0';
+    gm.appendChild(d);
+    let done = false;
+    const end = () => { if (done) return; done = true; d.remove(); goalLanded(f, k); };
+    try {
+      const an = d.animate([{ transform: T(x0, y0, 1), opacity: 1 }, { transform: T(mx, my, 1.25), opacity: 1, offset: 0.45 }, { transform: T(x1, y1, 0.72), opacity: 0.92 }],
+        { duration: f.dur, delay: f.delay, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'both' });
+      an.onfinish = end; an.oncancel = end;
+    } catch (e) { end(); return; }
+    setTimeout(end, f.delay + f.dur + 400); // filet de sécurité (onglet en arrière-plan)
+  });
 }
 function renderHudLight(st) { $('gScore').textContent = st.score.toLocaleString('fr-FR'); }
 // itération 26 : les pièces d'or s'envolent en arc vers leur cible (CSS seulement, image du jeu)

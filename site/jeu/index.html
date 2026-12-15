@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.41.0">
+<meta name="bim-crash-version" content="0.42.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -194,6 +194,13 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @keyframes zap{0%{opacity:1}100%{opacity:0}}
 .float{position:absolute;font-family:'Baloo 2','Trebuchet MS',system-ui,sans-serif;font-weight:800;color:#fff;text-shadow:0 2px 0 #14115A;pointer-events:none;animation:float 1s ease-out forwards;font-size:20px}
 @keyframes float{to{transform:translateY(-40px);opacity:0}}
+/* itération 42 : collecte vers l'objectif (vol en Web Animations, CSS pour l'aspect) */
+.gfly{position:absolute;left:0;top:0;z-index:40;pointer-events:none;will-change:transform,opacity;filter:drop-shadow(0 3px 4px rgba(20,17,90,.35))}
+.gfly>img,.gfly>.ico{width:100%;height:100%;border-radius:9px;display:grid;place-items:center;font-size:19px}
+@media (prefers-reduced-motion:no-preference){.goal.bump{animation:gBump .28s cubic-bezier(.3,1.6,.5,1)}.goal.fini{animation:gDone .6s cubic-bezier(.3,1.5,.5,1)}}
+@keyframes gBump{40%{transform:scale(1.16)}}
+@keyframes gDone{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(60,200,110,.6)}35%{transform:scale(1.28);box-shadow:0 0 0 7px rgba(60,200,110,.35)}100%{transform:scale(1);box-shadow:0 0 0 12px rgba(60,200,110,0)}}
+@media (prefers-reduced-motion:reduce){.gfly{display:none}}
 .gfoot{display:flex;align-items:flex-end;gap:8px;padding:0 12px 12px}
 .gfoot img{width:76px;flex:none;transform-origin:50% 90%}
 .bubble{flex:1;background:#fff;border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:14px;font-weight:600;margin-bottom:22px;min-height:40px}
@@ -841,7 +848,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.41.0"></script>
+<script src="jeu-1.js?v=0.42.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1047,13 +1054,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.41.0"></script>
-<script src="jeu-3.js?v=0.41.0"></script>
-<script src="jeu-4.js?v=0.41.0"></script>
-<script src="jeu-5.js?v=0.41.0"></script>
-<script src="jeu-6.js?v=0.41.0"></script>
-<script src="jeu-7.js?v=0.41.0"></script>
-<script src="jeu-8.js?v=0.41.0"></script>
-<script src="jeu-9.js?v=0.41.0"></script>
+<script src="jeu-2.js?v=0.42.0"></script>
+<script src="jeu-3.js?v=0.42.0"></script>
+<script src="jeu-4.js?v=0.42.0"></script>
+<script src="jeu-5.js?v=0.42.0"></script>
+<script src="jeu-6.js?v=0.42.0"></script>
+<script src="jeu-7.js?v=0.42.0"></script>
+<script src="jeu-8.js?v=0.42.0"></script>
+<script src="jeu-9.js?v=0.42.0"></script>
 </body>
 </html>

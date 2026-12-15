@@ -1,7 +1,7 @@
 
 /*
  * Bim Bim Crash — effets de matière (itération 39, 0.39.0), chute progressive (itération 40, 0.40.0),
- *  entrée en scène et mélange animé (itération 41, 0.41.0).
+ *  entrée en scène et mélange animé (itération 41, 0.41.0), collecte vers l'objectif (itération 42, 0.42.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -192,7 +192,38 @@
     });
     return { items: items, center: center, count: count, gather: g, spread: s, total: count ? g + SHUF.hold + s : 0 };
   }
+  // itération 42 : collecte vers l'objectif (Royal Match, Candy Crush : les pièces demandées s'envolent vers le compteur).
+  // removed = pièces parties pendant une étape ({ r, c, t }) ; goals = objectifs du niveau ; left = ce qui reste AFFICHÉ
+  // pour chaque objectif avant cette étape. Le moteur compte chaque pièce partie dans g.collected[t] : dec[i] est donc
+  // exactement la baisse du compteur, bornée par ce qui reste. Au plus perGoal vols par objectif et max par étape ;
+  // chaque vol porte n = sa part de dec (la somme des n d'un objectif vaut dec[i]).
+  var COLLECT = { perGoal: 5, max: 10, stagger: 55, dur: 520, bump: 280,
+    tick: { f: 1046.5, step: 1.0595, maxStep: 7, dur: 0.07, vol: 0.022 },
+    done: { notes: [[783.99, 0.16, 0], [1046.5, 0.18, 0.07], [1318.51, 0.28, 0.14]], vol: 0.05 } };
+  function collectPlan(removed, goals, left) {
+    var out = { flights: [], dec: [], done: [], count: 0, total: 0 };
+    if (!Array.isArray(removed) || !Array.isArray(goals) || !Array.isArray(left)) return out;
+    goals.forEach(function (x, i) {
+      out.dec[i] = 0;
+      if (!x || x.kind !== 'collect' || !okInt(x.t) || x.t < 0) return;
+      var l = left[i]; if (!okInt(l) || l <= 0) return;
+      var mine = removed.filter(function (p) { return p && p.t === x.t && okInt(p.r) && okInt(p.c) && p.r >= 0 && p.c >= 0; });
+      if (!mine.length) return;
+      var dec = Math.min(l, mine.length); out.dec[i] = dec;
+      if (dec === l) out.done.push(i);
+      mine.sort(function (a, b) { return a.r - b.r || a.c - b.c; });
+      var n = Math.min(dec, COLLECT.perGoal, COLLECT.max - out.flights.length);
+      if (n <= 0) { out.flights.push({ i: i, r: mine[0].r, c: mine[0].c, n: dec, delay: 0, dur: 0, note: 0, last: true, silent: true }); return; }
+      for (var j = 0; j < n; j++) {
+        var p = mine[Math.floor(j * mine.length / n)], k = out.flights.length;
+        out.flights.push({ i: i, r: p.r, c: p.c, n: Math.floor(dec / n) + (j < dec % n ? 1 : 0), delay: k * COLLECT.stagger, dur: COLLECT.dur,
+          note: Math.round(COLLECT.tick.f * Math.pow(COLLECT.tick.step, Math.min(j, COLLECT.tick.maxStep)) * 100) / 100, last: j === n - 1 });
+      }
+    });
+    out.flights.forEach(function (f) { if (!f.silent) { out.count++; out.total = Math.max(out.total, f.delay + f.dur); } });
+    return out;
+  }
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
-    INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, VERSION: '0.41.0' };
+    INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan, VERSION: '0.42.0' };
 });

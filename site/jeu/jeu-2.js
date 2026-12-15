@@ -705,7 +705,7 @@
     findGroups: findGroups, allMoves: allMoves, hasMove: hasMove, hint: hint, shuffle: shuffle,
     starsFor: starsFor, finish: finish, addMoves: addMoves, snapshot: snapshot, sandLeft: sandLeft, goalsMet: goalsMet,
     plantTutorial: plantTutorial, placeSpecial: placeSpecial, findRuns: findRuns, spKind: spKind,
-    findSquares: findSquares, hasMatch: hasMatch, flyTarget: flyTarget, finale: finale, FIN_MAX: FIN_MAX, FIN_POINTS: FIN_POINTS, lockLeft: lockLeft, locked: locked, lockLevel: lockLevel, boxed: boxed, boxLeft: boxLeft, creditLeft: creditLeft, credited: credited, VERSION: '0.41.0'
+    findSquares: findSquares, hasMatch: hasMatch, flyTarget: flyTarget, finale: finale, FIN_MAX: FIN_MAX, FIN_POINTS: FIN_POINTS, lockLeft: lockLeft, locked: locked, lockLevel: lockLevel, boxed: boxed, boxLeft: boxLeft, creditLeft: creditLeft, credited: credited, VERSION: '0.42.0'
   };
 });
 
