@@ -484,8 +484,13 @@
     return `<a class="card bu-pl bu-av" href="#avenir"><span class="bu-tuile amb petit">${ic(P.sablier)}</span>
       <span class="bu-op-l"><b>Mon avenir</b><small>${a && a.agePlace ? `Âge de liberté estimé : ${a.agePlace} ans` : "Calculer mon âge de liberté"}</small></span><span aria-hidden="true">›</span></a>`;
   }
+  // Tous les cercles de la personne, chacun avec son bouton « J'encourage mon cercle »
+  // (avant : seul le premier était affiché ; cahier CT-BAF-01 : CT-BAF-060 / ANO-022)
   function blocCercle() {
-    const l = S.cercles || [], c = l[0];
+    const l = S.cercles || [];
+    return l.length ? l.map(carteCercle).join("") : carteCercle(null);
+  }
+  function carteCercle(c) {
     const creer = `<div class="bu-cer-b"><button type="button" class="btn small" data-bu="cercle-projet">${ic(P.ecole)} Un cercle pour mon projet</button>
       <button type="button" class="btn small" data-bu="cercle-deux">${ic(P.deux)} Épargner à deux</button></div>`;
     if (!c) return `<section class="card bu-cercle"><span class="bu-tuile clair">${ic(P.cercle)}</span>
@@ -699,10 +704,21 @@
   // Accueil du mode simple (onglet Aujourd'hui)
   // l'investisseur (porte « J'investis déjà ») garde l'accueil de ses placements ; le budget reste dans l'onglet Budget
   const accueilSimple = () => S.charge && !S.erreur && !app()?.porteInvestisseur?.() && (S.profil ? S.profil.mode !== "complet" : !app()?.nbOps?.());
+  // Liste des cercles pour Aujourd'hui : rechargée si elle date de plus de 2 minutes (cercle rejoint ou demande
+  // acceptée entre-temps) ; Mes cercles prévient aussi à chaque rechargement (événement brvm:cercles)
+  function chargerCercles() {
+    if (S.cerclesCharges && Date.now() - (S.cerclesT || 0) < 120000) return;
+    S.cerclesCharges = true; S.cerclesT = Date.now();
+    app().cercles?.().then((l) => { S.cercles = l || []; if (location.hash.slice(1) === "aujourdhui" || !location.hash) rendre(); }).catch(() => {});
+  }
+  window.addEventListener("brvm:cercles", (ev) => {
+    S.cercles = Array.isArray(ev.detail) ? ev.detail : []; S.cerclesCharges = true; S.cerclesT = Date.now();
+    if ((location.hash.slice(1) === "aujourdhui" || !location.hash) && !document.querySelector("dialog[open]")) rendre();
+  });
   function renderAccueil(v) {
     S.vue = v;
     S.decal = 0;
-    if (!S.cerclesCharges) { S.cerclesCharges = true; app().cercles?.().then((l) => { S.cercles = l || []; if (location.hash.slice(1) === "aujourdhui" || !location.hash) rendre(); }).catch(() => {}); }
+    chargerCercles();
     v.innerHTML = `<h1 id="h-auj">Aujourd'hui</h1>` + (S.profil ? vueAccueil(calculs()) : `<div class="bu-demarrage">${demarrage()}</div>`);
     if (!S.profil) brancherDemarrage(v);
   }
@@ -1420,7 +1436,7 @@
     v.appendChild(haut);
     const place = haut.querySelector(".bu-place-bourse");
     if (bourse.children.length > 1) { if (place) place.replaceWith(bourse); else haut.appendChild(bourse); } else place?.remove();
-    if (!S.cerclesCharges) { S.cerclesCharges = true; app().cercles?.().then((l) => { S.cercles = l || []; if (location.hash.slice(1) === "aujourdhui" || !location.hash) rendre(); }).catch(() => {}); }
+    chargerCercles();
   }
   // invitation sur l'ancien accueil (personnes déjà installées, sans budget) : un seul geste pour commencer
   const invitation = () => (S.charge && !S.erreur && !S.profil && !S.invitationFermee ? `<section class="card bu-invit"><span class="bu-tuile amb">${ic('<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><path d="M20 11h-4a2 2 0 0 0 0 4h4"/>')}</span>
