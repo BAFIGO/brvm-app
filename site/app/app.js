@@ -201,7 +201,7 @@
   }
   const APPR = { Bon: "buy", Moyen: "warn", Faible: "sell" };
   const appr = (a) => (a ? `<span class="chip ${APPR[a] || ""}">${esc(a)}</span>` : "");
-  function analyse(a) {
+  function analyse(a, r = {}) {
     if (!a) return `<p class="small muted">Analyse financière indisponible (états financiers non publiés ou illisibles).</p>`;
     const m = (v) => (ok(v) ? nf0.format(Math.round(v)) : "–");
     const pc = (v) => (ok(v) ? nf1.format(v * 100) + " %" : "–");
@@ -222,6 +222,13 @@
       if (a.familles?.length) h += `<ul class="fam-pastilles" aria-label="Ce qui fait la note">${a.familles.map((f) =>
         `<li class="fp-${/bon/i.test(f.appreciation || "") ? "bon" : /faible/i.test(f.appreciation || "") ? "faible" : "moyen"}">${esc(f.nom)}</li>`).join("")}</ul>
         <p class="small muted fp-legende"><span class="fp-bon">bon</span> <span class="fp-moyen">moyen</span> <span class="fp-faible">faible</span></p>`;
+      // A3 : un ratio en clair (rendement du dividende), les autres masqués, et la proposition Investisseur
+      if (ok(r.rendement_div) && monteeOk("fiche")) {
+        const noms = (a.ratios || []).map((x) => x.libelle).filter((x) => x && !/dividende/i.test(x)).slice(0, 3);
+        const cad = `<svg class="mt-cad" viewBox="0 0 24 24" role="img" aria-label="Verrouillé"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+        return h + carteMontee("fiche", null, "verrou2") + `<ul class="mt-ratios" aria-label="Ratios"><li><span>Rendement du dividende</span><b>${P(r.rendement_div, false)}</b></li>
+          ${(noms.length ? noms : ["PER", "Marge nette", "Endettement"]).map((n) => `<li class="mt-masque"><span>${esc(n)}</span><span><i aria-hidden="true"></i>${cad}</span></li>`).join("")}</ul></div>`;
+      }
       return h + verrou(2, "Le verdict détaillé, les niveaux de prix, les chiffres clés et les ratios") + `</div>`;
     }
     if (a.verdict) h += `<p class="small">${esc(a.verdict)}</p>`;
@@ -2303,7 +2310,7 @@
         // Investisseur : + niveaux de prix, signal technique détaillé, verdict, alertes, chiffres clés et ratios.
         const essentiel = `<p class="small">Dividende ${P(r.rendement_div, false)}${ok(r.per) ? ` · PER ${nf1.format(r.per)}` : ""}</p>`;
         det = !acces(1) ? verrou(1, "Le pourquoi de la note : croissance, rentabilité, solidité, dividende")
-          : !acces(2) ? essentiel + analyse(r.analyse)
+          : !acces(2) ? essentiel + analyse(r.analyse, r)
           : `<p>Prix repère ${F(r.limite_achat)} · plancher ${F(r.stop)} · dividende ${P(r.rendement_div, false)}`
             + (ok(r.per) ? ` · PER ${nf1.format(r.per)}` : "") + `</p>`
             + (r.raisons ? `<p class="small muted">Signal du jour : ${esc(r.raisons)}</p>` : "") + analyse(r.analyse);
@@ -3387,9 +3394,10 @@
     $(".op-plus", fop).open = false;
     fop.querySelectorAll('[data-for="qp"]').forEach((e) => (e.hidden = !["ACHAT", "VENTE"].includes(opType()) || !fop.ticker.value));
     infoTitre(!pre.prix);
+    monteeTitres();
     dlg.showModal();
   }
-  fop.querySelectorAll('[name="type"]').forEach((r) => r.addEventListener("change", () => { fop.ticker.value = ""; fop.quantite.value = ""; fop.prix.value = ""; syncOpForm(); }));
+  fop.querySelectorAll('[name="type"]').forEach((r) => r.addEventListener("change", () => { fop.ticker.value = ""; fop.quantite.value = ""; fop.prix.value = ""; syncOpForm(); monteeTitres(); }));
   fop.querySelectorAll('[name="cat"]').forEach((r) => r.addEventListener("change", () => { S.ui.opCat = opCat(); $("#op-q").value = ""; remplirTitres(null); }));
   $("#op-q").addEventListener("input", () => remplirTitres(fop.ticker.value || null));
   fop.ticker.addEventListener("change", () => {
@@ -3397,7 +3405,20 @@
     const trade = ["ACHAT", "VENTE"].includes(opType());
     fop.querySelectorAll('[data-for="qp"]').forEach((e) => (e.hidden = !trade || !fop.ticker.value));
     infoTitre(true);
+    monteeTitres();
   });
+  // A3 : achat d'un titre de plus que la formule n'en permet (3e en Découverte, 6e en Essentiel) ; le serveur refuse
+  // de toute façon l'achat (A2) : la carte explique et propose la formule au-dessus, au-dessus du formulaire.
+  function monteeTitres() {
+    $("#op-montee")?.remove();
+    const lim = S.abo?.quotas?.titres, f = S.abo?.formule, code = fop.ticker.value;
+    if (opType() !== "ACHAT" || !code || !(lim > 0) || !["decouverte", "essentiel"].includes(f)) return;
+    const detenus = replay(S.ops).positions.filter((p) => p.quantite > 1e-9).map((p) => p.code);
+    if (detenus.includes(code) || detenus.length < lim) return;
+    const cle = f === "decouverte" ? "titre3" : "titre6";
+    if (!monteeOk(cle)) return;
+    $("#dlg-op-title").insertAdjacentHTML("afterend", `<div id="op-montee">${carteMontee(cle, lim)}</div>`);
+  }
   fop.prix.addEventListener("input", () => { delete fop.dataset.prixAuto; total(); });
   fop.quantite.addEventListener("input", total);
   fop.frais.addEventListener("input", total);
@@ -3777,6 +3798,44 @@
   // Encart « disponible avec … » : il dit ce que l'on gagnerait, et mène aux formules
   const verrou = (min, quoi) => `<div class="verrou"><span class="vr-ic" aria-hidden="true">🔒</span><span>${esc(quoi)} :
     disponible avec la formule <b>${min >= 2 ? "Investisseur" : "Essentiel"}</b>.</span><button type="button" class="btn link small" data-formules>Voir les formules</button></div>`;
+  // A3 – moments de montée (maquette validée le 15/12/2026) : une carte dans l'écran, jamais bloquante, refermable.
+  // Un seul message à la fois, au plus un par jour, aucun pendant l'essai ; fermé, le même ne revient pas avant 30 jours.
+  // « Dividende détaché » viendra avec le calendrier des dividendes (B1). Préférences propres à l'appareil (localStorage).
+  function prixFormule(f) {
+    const t = (S.tarifs?.tarifs || []).find((x) => x.objet === f + "_mois"), a = (S.tarifs?.tarifs || []).find((x) => x.objet === f + "_an");
+    const m = t?.prix ?? (f === "essentiel" ? 1000 : 3000), y = a?.prix ?? (f === "essentiel" ? 10000 : 30000);
+    return f === "essentiel" ? `${N(m)} F par mois · 14 jours offerts pour essayer` : `${N(m)} F par mois ou ${N(y)} F par an`;
+  }
+  const MONTEE = {
+    titre3: (lim) => ["essentiel", `Vous suivez déjà ${lim} titres`, "Avec Essentiel, suivez jusqu'à 5 titres et voyez ce qui fait la note de chacun."],
+    titre6: (lim) => ["investisseur", `Vous suivez ${lim} titres, le maximum d'Essentiel`, "Avec Investisseur, suivez autant de titres que vous voulez, avec les analyses financières complètes."],
+    fiche: () => ["investisseur", "Tous les ratios de ce titre", "Avec Investisseur, voyez tous les ratios, le verdict détaillé et les niveaux de prix de chaque titre."],
+  };
+  function monteeOk(cle) {
+    if (!S.abo || S.abo.essai) return false;
+    try {
+      if (Date.now() - (+localStorage.getItem("bafi-montee-ferme-" + cle) || 0) < 30 * 864e5) return false;
+      const j = JSON.parse(localStorage.getItem("bafi-montee-jour") || "null");
+      if (j && j.jour === today() && j.cle !== cle) return false;
+      localStorage.setItem("bafi-montee-jour", JSON.stringify({ jour: today(), cle }));
+    } catch (e) { /* navigation privée : le message s'affiche, sans mémoire */ }
+    return true;
+  }
+  function carteMontee(cle, arg, apres = "") {
+    const [f, titre, texte] = MONTEE[cle](arg);
+    return `<section class="montee" data-montee="${cle}" data-apres="${esc(apres)}" aria-label="Proposition de formule">
+      <button type="button" class="mt-x" data-montee-fermer="${cle}" aria-label="Fermer ce message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <span class="mt-f">Formule ${esc(NOM_FORMULE[f])}</span><h3>${esc(titre)}</h3><p>${esc(texte)}</p><p class="small muted">${esc(prixFormule(f))}</p>
+      <div class="mt-b"><button type="button" class="btn primary" data-formules>Voir les formules</button><button type="button" class="btn link" data-montee-fermer="${cle}">Plus tard</button></div></section>`;
+  }
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest?.("[data-montee-fermer]"); if (!b) return;
+    const cle = b.dataset.monteeFermer;
+    try { localStorage.setItem("bafi-montee-ferme-" + cle, String(Date.now())); } catch (e) { /* rien */ }
+    document.querySelectorAll(`.montee[data-montee="${cle}"]`).forEach((sec) => {      // toutes les copies (une par fiche)
+      sec.insertAdjacentHTML("afterend", sec.dataset.apres === "verrou2" ? verrou(2, "Le verdict détaillé, les niveaux de prix, les chiffres clés et les ratios") : "");
+      sec.remove(); });
+  });
 
   function voirFormules() {
     try { sessionStorage.setItem("brvm-rubrique", "abo"); } catch (e) { /* rien */ }
