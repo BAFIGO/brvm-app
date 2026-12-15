@@ -83,7 +83,7 @@
     let a;
     try { a = await rest("rpc/avis_publics", { method: "POST", body: "{}" }); } catch (e) { return; }   // pas encore installé
     const liste = a?.carrousel || [];
-    if (liste.length < 3) return;                                   // trop peu d'avis : la section reste masquée
+    if (liste.length < 3 && !(a.mis_en_avant > 0)) return;          // trop peu d'avis et aucun mis en avant : la section reste masquée
     const sec = $("#avis"), piste = $(".car-piste", sec), points = $(".car-points", sec);
     if (a.nombre >= 5 && a.moyenne) $(".avis-moy", sec).innerHTML =
       `${etoiles(a.moyenne)} <b>${String(a.moyenne).replace(".", ",")} sur 5</b> <span class="muted">· moyenne de ${a.nombre} avis</span>`;
