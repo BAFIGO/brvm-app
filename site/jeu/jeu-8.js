@@ -10,6 +10,7 @@
  *  carte « Objectif » à l'ouverture du niveau (itération 51, 0.49.0).
  *  étoiles de la barre de score qui s'allument (itération 52, 0.50.0).
  *  écran de victoire : étoiles qui se posent pendant que le score défile (itération 53, 0.51.0).
+ *  carte : le chemin se dessine sous les pas de l'avatar, le niveau suivant s'illumine (itération 54, 0.52.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -617,8 +618,61 @@
     return q >= 1 ? p.score : Math.floor(p.score * winEase(q));
   }
   /* } victoire53 */
+  /* chemin54 { */
+  // itération 54 (0.52.0) : après une victoire, le chemin doré se dessine sous les pas de l'avatar, le niveau suivant
+  // s'illumine puis s'ouvre avec une gerbe (Candy Crush : la route se remplit jusqu'au niveau suivant ; Royal Match :
+  // le niveau suivant brille avant de s'ouvrir). Le tracé suit la marche de la page (même moment, même durée, même
+  // courbe ease-in-out). Durées en ms ; notes plus douces que les pas de la marche (volume 0,04).
+  var TRAIL = {
+    hops: 3, ease: [0.42, 0, 0.58, 1], maxW: 4096, maxH: 40000, maxLen: 4000, maxTotal: 6000,
+    foot: { r: 3.4, life: 900 },
+    beacon: { size: 132, glow: 0.9 },
+    burst: { rays: 8, sparks: 10, dist: [30, 50], ray: 560, dur: 620, stagger: 16, maxDelay: 160 },
+    sound: { notes: [1318.51, 1567.98, 2093], gap: 70, lead: 60, dur: 0.24, vol: 0.018 }
+  };
+  function trailBez(p1, p2, u) { var v = 1 - u; return 3 * v * v * u * p1 + 3 * v * u * u * p2 + u * u * u; }
+  /** trailEase(x) → position (0..1) de l'avatar au temps x (0..1) de sa marche : cubic-bezier(.42, 0, .58, 1). */
+  function trailEase(x) {
+    if (typeof x !== 'number' || !(x > 0)) return 0;
+    if (x >= 1) return 1;
+    var e = TRAIL.ease, lo = 0, hi = 1, u = x;
+    for (var i = 0; i < 40; i++) { u = (lo + hi) / 2; if (trailBez(e[0], e[2], u) < x) lo = u; else hi = u; }
+    return trailBez(e[1], e[3], u);
+  }
+  function trailPt(p) { return !!p && typeof p.x === 'number' && typeof p.y === 'number' && isFinite(p.x) && isFinite(p.y) && p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= TRAIL.maxH; }
+  function trailMs(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0 && v <= TRAIL.maxTotal; }
+  function trailR(v) { return Math.round(v * 10) / 10; }
+  /** trailPlan(a, b, largeur, { walkAt, unlockAt, end }) → { w, x1, y1, x2, y2, len, draw: { delay, dur, ease },
+   *  feet: [{ x, y, at, q }], beacon: { at, peak, end, size, glow }, burst: { at, rays: [{ a, dur }], sparks: [{ a, d, delay, dur }] },
+   *  sounds: [{ f, at, d, v }], total } ; a = niveau gagné, b = niveau suivant, { x en % de la largeur, y en px }
+   *  comme sur la carte ; largeur en px (100..4096) ; moments en ms (entiers, walkAt < unlockAt ≤ end ≤ 6000).
+   *  Entrée invalide → null. */
+  function trailPlan(a, b, w, t) {
+    if (!trailPt(a) || !trailPt(b) || typeof w !== 'number' || !isFinite(w) || w < 100 || w > TRAIL.maxW || !t || typeof t !== 'object') return null;
+    if (!trailMs(t.walkAt) || !trailMs(t.unlockAt) || !trailMs(t.end) || t.unlockAt <= t.walkAt || t.end < t.unlockAt) return null;
+    var x1 = trailR(a.x * w / 100), y1 = trailR(a.y), x2 = trailR(b.x * w / 100), y2 = trailR(b.y);
+    var len = trailR(Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)));
+    if (!(len > 0) || len > TRAIL.maxLen) return null;
+    var dur = t.unlockAt - t.walkAt, B = TRAIL.burst, S = TRAIL.sound, i;
+    var p = {
+      w: Math.round(w), x1: x1, y1: y1, x2: x2, y2: y2, len: len,
+      draw: { delay: t.walkAt, dur: dur, ease: 'cubic-bezier(' + TRAIL.ease.join(', ') + ')' },
+      feet: [], beacon: { at: t.walkAt, peak: t.unlockAt, end: t.end, size: TRAIL.beacon.size, glow: TRAIL.beacon.glow },
+      burst: { at: t.unlockAt, rays: [], sparks: [] }, sounds: [], total: 0
+    };
+    for (i = 1; i < TRAIL.hops; i++) {
+      var q = trailEase(i / TRAIL.hops);
+      p.feet.push({ x: trailR(x1 + (x2 - x1) * q), y: trailR(y1 + (y2 - y1) * q), at: t.walkAt + Math.round(dur * i / TRAIL.hops), q: Math.round(q * 1000) / 1000 });
+    }
+    for (i = 0; i < B.rays; i++) p.burst.rays.push({ a: Math.round(360 * i / B.rays), dur: B.ray });
+    for (i = 0; i < B.sparks; i++) p.burst.sparks.push({ a: Math.round(360 * i / B.sparks + (i % 2 ? 18 : 0)), d: B.dist[i % 2], delay: Math.min(B.maxDelay, i * B.stagger), dur: B.dur });
+    for (i = 0; i < S.notes.length; i++) p.sounds.push({ f: S.notes[i], at: t.unlockAt + S.lead + i * S.gap, d: S.dur, v: S.vol });
+    p.total = Math.max(t.end, t.unlockAt + B.maxDelay + B.dur, p.sounds[p.sounds.length - 1].at + Math.round(S.dur * 1000));
+    return p;
+  }
+  /* } chemin54 */
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
     MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
     INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, COLLECT: COLLECT, collectPlan: collectPlan,
-    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, VERSION: '0.51.0' };
+    BEAM: BEAM, beams: beams, LOW: LOW, lowMoves: lowMoves, COMBO: COMBO, comboKind: comboKind, comboPlan: comboPlan, HINT: HINT, hintPlan: hintPlan, hintPick: hintPick, FINALE: FINALE, finaleNote: finaleNote, finaleTrim: finaleTrim, finaleSparks: finaleSparks, rainPlan: rainPlan, TRANS: TRANS, curtainKind: curtainKind, curtainPlan: curtainPlan, GCARD: GCARD, goalCardPlan: goalCardPlan, STARS: STARS, starCount: starCount, meterPct: meterPct, starsNew: starsNew, starPlan: starPlan, WIN: WIN, winPlan: winPlan, winValue: winValue, TRAIL: TRAIL, trailEase: trailEase, trailPlan: trailPlan, VERSION: '0.52.0' };
 });

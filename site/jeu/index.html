@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.51.0">
+<meta name="bim-crash-version" content="0.52.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -575,6 +575,18 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @keyframes labIn{from{opacity:0;transform:translate(-50%,6px)}}
 #map.walking{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.node .lockfx{display:none}}
+/* itération 54 : le chemin se dessine sous les pas de l'avatar, le niveau suivant s'illumine */
+svg.chemin{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+.cClip{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+svg.chemin .cPas{transform-box:fill-box;transform-origin:center}
+.phare{position:absolute;width:var(--bs,132px);height:var(--bs,132px);margin:calc(var(--bs,132px) / -2) 0 0 calc(var(--bs,132px) / -2);border-radius:50%;pointer-events:none;opacity:0;background:radial-gradient(circle,rgba(255,244,190,.95) 0,rgba(255,210,90,.6) 26%,rgba(255,197,61,0) 64%)}
+.phare::before{content:'';position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(rgba(255,236,150,.6) 0 8deg,rgba(255,236,150,0) 8deg 45deg);-webkit-mask:radial-gradient(circle,transparent 24%,#000 32%,transparent 70%);mask:radial-gradient(circle,transparent 24%,#000 32%,transparent 70%);animation:pharSpin 6s linear infinite}
+@keyframes pharSpin{to{transform:rotate(360deg)}}
+.gerbe{position:absolute;width:0;height:0;pointer-events:none;z-index:2}
+.gerbe i{position:absolute;left:0;top:0;opacity:0;pointer-events:none}
+.gerbe i.gRay{width:6px;height:22px;margin:-11px 0 0 -3px;border-radius:3px;background:linear-gradient(#FFF4C2,#FFC53D)}
+.gerbe i.gSpk{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:radial-gradient(circle,#FFFFFF,#FFD54F 60%,#F6A623)}
+@media (prefers-reduced-motion:reduce){.cClip,svg.chemin{display:none}}
 
 /* ---------- itération 14 : carte d'après la maquette « 1 · La carte » ---------- */
 #mapWrap{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;
@@ -905,7 +917,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.51.0"></script>
+<script src="jeu-1.js?v=0.52.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1112,13 +1124,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.51.0"></script>
-<script src="jeu-3.js?v=0.51.0"></script>
-<script src="jeu-4.js?v=0.51.0"></script>
-<script src="jeu-5.js?v=0.51.0"></script>
-<script src="jeu-6.js?v=0.51.0"></script>
-<script src="jeu-7.js?v=0.51.0"></script>
-<script src="jeu-8.js?v=0.51.0"></script>
-<script src="jeu-9.js?v=0.51.0"></script>
+<script src="jeu-2.js?v=0.52.0"></script>
+<script src="jeu-3.js?v=0.52.0"></script>
+<script src="jeu-4.js?v=0.52.0"></script>
+<script src="jeu-5.js?v=0.52.0"></script>
+<script src="jeu-6.js?v=0.52.0"></script>
+<script src="jeu-7.js?v=0.52.0"></script>
+<script src="jeu-8.js?v=0.52.0"></script>
+<script src="jeu-9.js?v=0.52.0"></script>
 </body>
 </html>

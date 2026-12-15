@@ -272,7 +272,7 @@ function renderMap(celeb) {
   path.style.height = LAY.H + 'px';
   let html = decoHTML();
   // chemin, puis les portes des sous-mondes (itération 19, à la place des bandeaux) et l'arrivée
-  html += roadSVG(cur) + decorObjHTML();
+  html += roadSVG(celeb && celeb.walk && cur > 1 && FX && FX.trailPlan ? cur - 1 : cur) + decorObjHTML(); // itération 54 : le dernier tronçon se dessine pendant la marche
   P.SUBS.forEach((s, si) => { html += gateHTML(si, celeb); });
   html += arriveHTML();
   P.LEVELS.forEach((L, i) => {
@@ -291,7 +291,18 @@ function renderMap(celeb) {
   path.innerHTML = html;
   if (!(picked >= 1 && picked <= P.count) || picked > cur) picked = Math.min(cur, P.count);
   paintPop(false);
-  requestAnimationFrame(() => { const m = $('map'); m.style.scrollBehavior = 'auto'; m.scrollTop = cp.y - m.clientHeight * 0.6; m.style.scrollBehavior = ''; mapHud(); });
+  requestAnimationFrame(() => { const m = $('map'); m.style.scrollBehavior = 'auto'; m.scrollTop = cp.y - m.clientHeight * 0.6; m.style.scrollBehavior = ''; mapHud(); fitLabs(); });
+}
+// itération 54 (correctif) : une étiquette proche du bord est décalée vers l'intérieur (mesure en unités de mise en page,
+// sans tenir compte des transformations ; rien si la carte est cachée).
+function fitLabs() {
+  const path = $('path'), W = path.clientWidth, pad = 4;
+  if (!(W > 0)) return;
+  path.querySelectorAll('.lab').forEach((e) => {
+    const w = e.offsetWidth; if (!(w > 0)) return;
+    const l = e.offsetLeft - (parseFloat(e.style.marginLeft) || 0) - w / 2, d = l + w > W - pad ? W - pad - (l + w) : l < pad ? pad - l : 0;
+    e.style.marginLeft = d ? Math.round(d) + 'px' : '';
+  });
 }
 // ---------- itération 5 : minuteur des vies, carnet de Bim Bim, coffre de sous-monde ----------
 // Veille : les grands jeux affichent « prochaine vie dans … » ; finir une zone ouvre un coffre ; une collection donne un but.
@@ -607,6 +618,72 @@ function finishWalk() {
   const f = walkDone; walkDone = null;
   if (f) { renderMap(); f(); }
 }
+// ---------- itération 54 : le chemin se dessine sous les pas de l'avatar, le niveau suivant s'illumine ----------
+// Veille : Candy Crush (la route se remplit jusqu'au niveau suivant pendant que le pion avance, puis le niveau s'ouvre
+// avec une gerbe) ; Royal Match (le niveau suivant brille avant de s'ouvrir). Le plan vient de BimCrash.effets.
+// Tout est rangé dans walkAnims / walkT : un toucher sur la carte (finishWalk) termine et redessine la carte finale.
+// Sécurité : éléments créés par createElement / createElementNS, nombres du plan vérifiés ; aucun texte, aucun HTML.
+function trailFx(c, t) {
+  const path = $('path'), road = path.querySelector('svg.road');
+  if (!road || !FX || !FX.trailPlan || !(c.n >= 1 && c.n < P.count)) return;
+  const R = [LAY.start].concat(LAY.pts, [LAY.end]), a = R[c.n], b = R[c.n + 1];
+  const pl = FX.trailPlan(a, b, path.clientWidth, { walkAt: t.walkAt, unlockAt: t.unlockAt, end: t.end });
+  if (!pl) return;
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const NS = road.namespaceURI; // espace de noms SVG de la route (aucune adresse écrite dans la page)
+  const mk = (tag, at) => { const e = document.createElementNS(NS, tag); Object.keys(at).forEach((k) => { if (num(at[k]) || typeof at[k] === 'string') e.setAttribute(k, String(at[k])); }); return e; };
+  const anim = (el, kf, o) => { try { walkAnims.push(el.animate(kf, Object.assign({ fill: 'both' }, o))); } catch (e) {} };
+  const seg = { x1: pl.x1, y1: pl.y1, x2: pl.x2, y2: pl.y2 };
+  // 1. tronçon doré révélé par un masque qui avance avec l'avatar (même moment, même durée, même courbe)
+  const svg = mk('svg', { class: 'chemin', 'aria-hidden': 'true', viewBox: '0 0 ' + pl.w + ' ' + LAY.H, preserveAspectRatio: 'none' });
+  const mask = mk('mask', { id: 'cheminMask', maskUnits: 'userSpaceOnUse', x: -20, y: 0, width: pl.w + 40, height: LAY.H });
+  const ml = mk('line', Object.assign({ class: 'cMasque', stroke: '#fff', 'stroke-width': 24, 'stroke-dasharray': pl.len + ' ' + (pl.len + 40), 'stroke-dashoffset': pl.len }, seg));
+  mask.appendChild(ml); svg.appendChild(mask);
+  const g = mk('g', { mask: 'url(#cheminMask)' });
+  const glow = mk('line', Object.assign({ class: 'cHalo', stroke: '#FFE07A', 'stroke-width': 16, 'stroke-linecap': 'round', opacity: 0.45 }, seg));
+  g.appendChild(glow);
+  g.appendChild(mk('line', Object.assign({ class: 'cOr', stroke: '#FFC53D', 'stroke-width': 6, 'stroke-dasharray': '10 9', 'stroke-linecap': 'round', opacity: 0.95 }, seg)));
+  svg.appendChild(g);
+  // 2. traces de pas : un petit éclat là où l'avatar retombe
+  pl.feet.forEach((f) => {
+    if (!num(f.x) || !num(f.y) || !num(f.at)) return;
+    const d = mk('circle', { class: 'cPas', cx: f.x, cy: f.y, r: FX.TRAIL.foot.r, fill: '#FFF4C2', opacity: 0 });
+    svg.appendChild(d);
+    anim(d, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1.5)', offset: 0.3 }, { opacity: 0, transform: 'scale(2.4)' }], { delay: f.at, duration: FX.TRAIL.foot.life, easing: 'ease-out', fill: 'forwards' });
+  });
+  road.after(svg);
+  anim(ml, [{ strokeDashoffset: pl.len + 'px' }, { strokeDashoffset: '0px' }], { delay: pl.draw.delay, duration: pl.draw.dur, easing: pl.draw.ease });
+  anim(glow, [{ opacity: 0.45 }, { opacity: 0 }], { delay: pl.beacon.peak, duration: Math.max(1, pl.beacon.end - pl.beacon.peak) });
+  // 3. le niveau suivant s'illumine pendant la marche (halo et rayons derrière lui), puis s'ouvre avec une gerbe
+  const node = path.querySelector('.node[data-n="' + (c.n + 1) + '"]');
+  if (node && num(b.x) && num(b.y)) {
+    const span = pl.beacon.end - pl.beacon.at, pk = Math.max(0.05, Math.min(0.95, (pl.beacon.peak - pl.beacon.at) / span));
+    const ph = document.createElement('span'); ph.className = 'phare'; ph.setAttribute('aria-hidden', 'true');
+    ph.style.left = b.x + '%'; ph.style.top = b.y + 'px'; ph.style.setProperty('--bs', pl.beacon.size + 'px');
+    const clip = () => { const w = document.createElement('span'); w.className = 'cClip'; w.setAttribute('aria-hidden', 'true'); return w; }; // rien ne dépasse de la carte
+    const c1 = clip(); c1.appendChild(ph); node.before(c1);
+    anim(ph, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: pl.beacon.glow * 0.55, transform: 'scale(.8)', offset: pk * 0.6 },
+      { opacity: pl.beacon.glow, transform: 'scale(1.05)', offset: pk }, { opacity: 0, transform: 'scale(1.3)' }], { delay: pl.beacon.at, duration: span, easing: 'ease-out' });
+    const ge = document.createElement('span'); ge.className = 'gerbe'; ge.setAttribute('aria-hidden', 'true');
+    ge.style.left = b.x + '%'; ge.style.top = b.y + 'px';
+    pl.burst.rays.forEach((r) => {
+      if (!num(r.a) || !num(r.dur)) return;
+      const i = document.createElement('i'); i.className = 'gRay'; ge.appendChild(i);
+      anim(i, [{ opacity: 0, transform: 'rotate(' + r.a + 'deg) translateY(-24px) scaleY(.3)' }, { opacity: 1, transform: 'rotate(' + r.a + 'deg) translateY(-36px) scaleY(1)', offset: 0.35 },
+        { opacity: 0, transform: 'rotate(' + r.a + 'deg) translateY(-54px) scaleY(.6)' }], { delay: pl.burst.at, duration: r.dur, easing: 'ease-out', fill: 'forwards' });
+    });
+    pl.burst.sparks.forEach((s) => {
+      if (![s.a, s.d, s.delay, s.dur].every(num)) return;
+      const i = document.createElement('i'); i.className = 'gSpk'; ge.appendChild(i);
+      const rad = s.a * Math.PI / 180, dx = Math.round(Math.cos(rad) * s.d), dy = Math.round(Math.sin(rad) * s.d);
+      anim(i, [{ opacity: 1, transform: 'translate(0px, 0px) scale(1)' }, { opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(.3)' }],
+        { delay: pl.burst.at + s.delay, duration: s.dur, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'forwards' });
+    });
+    const c2 = clip(); c2.appendChild(ge); node.after(c2);
+  }
+  // 4. trois notes douces quand le niveau s'ouvre (sinus, sous le volume des pas)
+  pl.sounds.forEach((s) => { if ([s.f, s.at, s.d, s.v].every(num)) walkT.push(setTimeout(() => tone(s.f, s.d, 'sine', s.v), s.at)); });
+}
 // Affiche la carte puis joue : étoiles qui tombent sur le niveau réussi, marche de l'avatar et de Bim Bim,
 // cadenas qui saute sur le niveau suivant. Un appui sur la carte saute l'animation.
 function showMapAfterWin(c, then) {
@@ -640,6 +717,7 @@ function showMapAfterWin(c, then) {
       if (pin) walkAnims.push(pin.animate(kf(a.x + '%', (a.y - 96) + 'px', b.x + '%', (b.y - 96) + 'px'), opt), pin.animate(hop, opt));
       if (bb) walkAnims.push(bb.animate(kf(bbLeft(a), (a.y - 40) + 'px', bbLeft(b), (b.y - 40) + 'px'), opt));
     } catch (e) {}
+    trailFx(c, t); // itération 54 : le chemin se dessine, le niveau suivant s'illumine puis s'ouvre
     for (let i = 0; i < 3; i++) walkT.push(setTimeout(() => { tone(330 + i * 40, 0.06, 'sine', 0.04); buzz(6); }, t.walkAt + WALK.walk * (i + 0.5) / 3));
     walkT.push(setTimeout(() => { tone(784, 0.14, 'triangle'); setTimeout(() => tone(1046, 0.22, 'triangle'), 110); buzz(20);
       $('mapSay').textContent = 'Niveau ' + (c.n + 1) + ' débloqué.'; }, t.unlockAt));
