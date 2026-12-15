@@ -35,6 +35,7 @@
   const SUJETS = { contact: ["Une question", "Mon abonnement", "Un problème", "Un partenariat", "Autre"], idee: ["Budget", "Épargne", "Bourse", "Bim Bim", "Autre"] };
   let dlg = null;
   function ouvrir(type = "contact", o = {}) {
+    if (dlg && !dlg.querySelector("textarea")) { dlg.remove(); dlg = null; }   // écran « Merci » encore en place : formulaire neuf
     if (!dlg) {
       document.body.insertAdjacentHTML("beforeend", `<dialog id="dlg-contact" class="ct-dlg" aria-labelledby="ct-t"><form class="ct-f" novalidate>
         <h2 id="ct-t"></h2><p class="ct-intro"></p>
@@ -63,7 +64,8 @@
                           ecran: dlg.dataset.ecran || location.hash.slice(1) || "accueil", depuis: dlg.dataset.depuis });
           f.innerHTML = `<h2>Merci, c'est reçu.</h2><p>${dlg.dataset.type === "contact" ? "Nous vous répondons sous 48 h." : "Votre message aide à améliorer Bafi Finance."}</p>
             <div class="ct-b"><button type="button" class="ct-ok" onclick="this.closest('dialog').close()">Fermer</button></div>`;
-          setTimeout(() => { dlg?.remove(); dlg = null; }, 300000);
+          // pas de minuterie ici : la fenêtre est retirée à sa fermeture (écouteur « close »). Une minuterie retirait,
+          // 5 minutes après le 1er envoi, la fenêtre suivante en cours de saisie, sans aucun message (CT-BAF-007 / ANO-003).
         } catch (e) { msg.textContent = e.message; b.disabled = false; }
       });
       dlg.addEventListener("close", () => { if (!dlg?.querySelector("textarea")) { dlg?.remove(); dlg = null; } });
