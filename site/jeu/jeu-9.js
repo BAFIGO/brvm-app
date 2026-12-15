@@ -93,6 +93,13 @@ const sfx = {
   },
   // itération 40 : un « toc » très doux quand les premières pièces touchent le fond
   land: (fl) => { if (!FX || !FX.LAND || !fl || !fl.count || finRun) return; const x = FX.LAND; tone(x.f, x.dur, 'sine', x.vol, fl.first / 1000, x.bend); },
+  // itération 41 : mélange = souffle qui monte, puis redescend quand les pièces repartent, et un petit carillon
+  shuffle: (pl) => {
+    if (!FX || !FX.SHUF || !pl || !pl.count || finRun) return;
+    const s = FX.SHUF.sound, at = (pl.gather + FX.SHUF.hold) / 1000;
+    hiss(s.up[0], s.up[1], s.up[2], s.vol, 0); hiss(s.down[0], s.down[1], s.down[2], s.vol, at);
+    tone(s.chime[0], s.chime[1], 'sine', s.chime[2], at); tone(s.chime[0] * 1.5, s.chime[1], 'sine', s.chime[2] * 0.8, at + 0.08);
+  },
   spec: (k) => {
     const x = FX && FX.special(k); if (!x) { sfx.special(); return; }
     x.notes.forEach(([f, d, at]) => tone(f, d, x.wave, x.wave === 'square' ? 0.04 : 0.07, at));
@@ -759,7 +766,7 @@ const BOOST_NAMES = { billetH: 'un billet', bimbim: 'Bim Bim', cauriOr: 'un caur
 function boostNames(list) { const n = list.map((b) => BOOST_NAMES[b]); return n.length > 1 ? n.slice(0, -1).join(', ') + ' et ' + n[n.length - 1] : n[0]; }
 function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
 
-function startLevel(n) {
+function startLevel(n, introAt) { // itération 41 : introAt = délai avant l'entrée en scène des pièces (ouverture du rideau)
   hideNewRule(); // itération 26 : jamais de bandeau resté d'une partie précédente
   L = P.level(n); G = core.createGame(L); extraUsed = false; guide = null;
   // niveau guidé : seulement tant qu'il n'est pas réussi (on ne refait pas le tutoriel à chaque fois)
@@ -789,6 +796,7 @@ function startLevel(n) {
   if (bought.length) { if (!boosts.length) banner('Boosters prêts !'); say((boosts.length ? 'Ta série t’offre ' + boostNames(boosts) + ', et tu as pris ' : 'Tes boosters sont sur le plateau : ') + boostNames(bought) + '. ' + L.tip); }
   if (help) { banner('Coup de pouce !'); setBB('bimbim-joie', 'joy'); say('Coup de pouce : +' + help.moves + ' coups' + (help.boosts.length ? ' et un billet' : '') + '. Prends ton temps, regarde bien le plateau.'); }
   emit('level-start', { n: n, assist: help ? help.level : 0 });
+  introPrep(introAt); // itération 41
   if (guide) showGuide(); else { armIdle(); if (!newRuleIntro()) shapeIntro(); } // itération 30
 }
 // ---------- itération 26 : nouvelle règle « carré de 4 » ----------
@@ -1185,7 +1193,7 @@ addEventListener('resize', placeCursor);
 let finRun = false, finSkip = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, finSkip ? 0 : matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(ms, 60) : ms));
 async function attempt(a, b) {
-  if (busy || !G.mask[b[0]] || !G.mask[b[0]][b[1]]) return;
+  if (busy || introOn || !G.mask[b[0]] || !G.mask[b[0]][b[1]]) return; // itération 41 : pas de coup pendant l'entrée en scène
   if (guide && !sameMove(guide, a, b)) {
     const e = elAt(a); if (e) { e.classList.add('shake'); setTimeout(() => e.classList.remove('shake'), 320); }
     sfx.bad(); say('Essaie d’abord le coup que Bim Bim te montre.'); showGuide(); return;
@@ -1226,8 +1234,52 @@ function clearGuide() {
   if (guide) guide.forEach((p) => { const e = elAt(p); e && e.classList.remove('hint'); });
   guide = null; const h = $('board').querySelector('.hand'); if (h) h.remove();
 }
+// itération 41 : entrée en scène du plateau (les pièces tombent quand le rideau s'ouvre ; aucune si animations réduites)
+let introOn = false, introT = 0, introK = 0;
+function introPrep(at) {
+  clearTimeout(introT); introOn = false; introK++;
+  const b = $('board'); if (b) b.classList.remove('intro');
+  if (!G || !FX || !FX.intro || RM() || !(at >= 0)) return;
+  const held = G.lock ? G.lock.map((row) => row.map((v) => v > 0)) : null;
+  const pl = FX.intro(core.snapshot(G), held);
+  if (!pl.count) return;
+  Object.keys(pl.items).forEach((id) => { const it = pl.items[id], e = els[id]; if (!e) return; e.style.transition = 'none'; pos(e, it.from, it.c); e.style.opacity = '0'; });
+  introOn = true; b.classList.add('intro');
+  const k = introK;
+  introT = setTimeout(() => {
+    if (k !== introK || !G) { introOn = false; return; }
+    drawPieces(core.snapshot(G), [], pl); sfx.land(pl);
+    introT = setTimeout(() => { if (k !== introK) return; introOn = false; const bb = $('board'); if (bb) bb.classList.remove('intro'); }, pl.total + 40);
+  }, at);
+}
+// itération 41 : mélange animé (vers le centre, puis vers la nouvelle place) ; instantané si animations réduites
+const MIX_IN = 'cubic-bezier(.55,0,.75,.35)', MIX_OUT = 'cubic-bezier(.2,.9,.3,1.2)';
+async function shuffleAnim(st) {
+  say('Plus de coup possible : Bim Bim mélange le plateau.');
+  const before = [];
+  Object.keys(els).forEach((id) => { const e = els[id], r = Number(e.dataset.r), c = Number(e.dataset.c); if (r >= 0 && c >= 0) (before[r] = before[r] || [])[c] = { id: Number(id) }; });
+  const pl = FX && FX.shufflePlan && !finRun && !RM() ? FX.shufflePlan(before, st.grid) : null;
+  if (!pl || !pl.count) { drawPieces(st.grid, []); await wait(400); return; }
+  banner('Mélange !'); setBB('bimbim-joie', 'joy'); sfx.shuffle(pl);
+  const b = $('board'), X = FX.SHUF, cx = pl.center[1] * cs, cy = pl.center[0] * cs;
+  b.classList.add('mixing');
+  const glow = document.createElement('i'); glow.className = 'mixGlow'; glow.setAttribute('aria-hidden', 'true');
+  glow.style.left = (pl.center[1] + .5) * cs + 'px'; glow.style.top = (pl.center[0] + .5) * cs + 'px';
+  b.insertBefore(glow, b.querySelector('.pc') || $('fx'));
+  Object.keys(pl.items).forEach((id) => {
+    const it = pl.items[id], e = els[id]; if (!e || !it.from) return;
+    e.style.transition = 'transform ' + X.gather + 'ms ' + MIX_IN + ' ' + it.d1 + 'ms';
+    e.style.transform = 'translate(' + cx + 'px,' + cy + 'px) scale(' + X.scale + ') rotate(' + it.spin + 'deg)';
+  });
+  await wait(pl.gather + X.hold);
+  Object.keys(pl.items).forEach((id) => { const it = pl.items[id], e = els[id]; if (e) e.style.transition = 'transform ' + X.spread + 'ms ' + MIX_OUT + ' ' + it.d2 + 'ms'; });
+  drawPieces(st.grid, []);
+  await wait(pl.spread + 40);
+  Object.keys(pl.items).forEach((id) => { const e = els[id]; if (e) e.style.transition = ''; });
+  b.classList.remove('mixing'); glow.remove();
+}
 async function animateStep(st) {
-  if (st.shuffle) { say('Plus de coup possible : Bim Bim mélange le plateau.'); drawPieces(st.grid, []); await wait(400); return; }
+  if (st.shuffle) { await shuffleAnim(st); return; } // itération 41 : mélange animé
   if (st.creditGrow) { // itération 38 : aucun crédit remboursé pendant ce coup, les intérêts s'ajoutent
     st.removed.forEach((p) => { const e = els[p.id]; if (e) e.classList.add('pop'); });
     sfx.bad(); if (!finRun) { banner('Intérêts !'); setBB('bimbim-question', 'calm'); say('Le crédit grossit : ce sont les intérêts !'); }
@@ -1308,7 +1360,7 @@ function banner(t) {
 function armIdle() { clearTimeout(idleT); idleT = setTimeout(() => showHint(false), 6000); }
 function clearHint() { clearTimeout(idleT); if (hintM) hintM.forEach((p) => { const e = elAt(p); e && e.classList.remove('hint'); }); hintM = null; }
 function showHint(asked) {
-  if (!G || G.status !== 'play' || busy) return;
+  if (!G || G.status !== 'play' || busy || introOn) return;
   if (guide) { showGuide(); return; }
   clearHint();
   hintM = core.hint(G);
@@ -1843,7 +1895,7 @@ function goLevel(n) {
   if (worldFirst) { [392, 523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle'), i * 140)); setTimeout(() => { [523, 784, 1046].forEach((f) => tone(f, 0.6, 'sine', 0.04)); buzz([20, 40, 30]); }, 700); emit('world-enter', { world: WORLD_KEY[Lx.world] || '' }); }
   else if (first) { tone(523, 0.18, 'triangle'); setTimeout(() => tone(784, 0.24, 'triangle'), 160); } else tone(587, 0.12, 'triangle');
   const hold = worldFirst ? 2400 : first ? 1500 : 650;
-  setTimeout(() => { startLevel(n); }, 430);
+  setTimeout(() => { startLevel(n, hold); }, 430); // itération 41 : les pièces tombent quand le rideau s'ouvre
   setTimeout(() => { c.className = 'off'; }, 430 + hold);
   setTimeout(() => { c.className = ''; c.innerHTML = ''; curtainBusy = false; }, 430 + hold + 450);
 }

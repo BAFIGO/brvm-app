@@ -1,6 +1,7 @@
 
 /*
- * Bim Bim Crash — effets de matière (itération 39, 0.39.0) et chute progressive (itération 40, 0.40.0).
+ * Bim Bim Crash — effets de matière (itération 39, 0.39.0), chute progressive (itération 40, 0.40.0),
+ *  entrée en scène et mélange animé (itération 41, 0.41.0).
  *  - Veille : Candy Crush fait monter les notes d'une cascade sur une gamme ; Royal Match et Toon Blast donnent à
  *    chaque objet un bruit de « matière » (bois, verre, métal) et des éclats de sa couleur. Ici, chaque pièce du jeu
  *    appartient à une famille (métal, papier, bois, végétal, tissu, énergie, verre) : un timbre et des éclats propres.
@@ -129,6 +130,69 @@
     });
     return { items: items, count: count, total: total, first: first };
   }
+  // itération 41 : entrée en scène (comme Candy Crush, les pièces tombent dans le plateau quand le niveau s'ouvre).
+  // Chaque colonne tombe d'un bloc depuis juste au-dessus de sa première case ouverte : on réutilise fall() (pesanteur,
+  // la plus basse d'abord, fondu d'entrée), puis on décale chaque colonne de colGap ms (de gauche à droite, plafond maxCol).
+  // held[r][c] vrai = la pièce reste en place (cadenas). Pur et déterministe.
+  var INTRO = { colGap: 20, maxCol: 180 };
+  function isId(x) { return typeof x === 'number' ? x >= 0 && x < 1e9 && Math.floor(x) === x : typeof x === 'string' && /^[0-9A-Za-z_-]{1,24}$/.test(x); }
+  function eachCell(grid, f) {
+    (Array.isArray(grid) ? grid : []).forEach(function (row, r) {
+      if (!Array.isArray(row) || !okInt(r)) return;
+      row.forEach(function (p, c) { if (p && okInt(c) && isId(p.id)) f(p.id, r, c); });
+    });
+  }
+  function intro(grid, held) {
+    var cols = {}, keys = [], falls = [], seen = {};
+    eachCell(grid, function (id, r, c) {
+      if (has(seen, id) || (held && Array.isArray(held[r]) && held[r][c])) return;
+      seen[id] = 1;
+      if (!has(cols, c)) { cols[c] = []; keys.push(c); }
+      cols[c].push({ id: id, r: r });
+    });
+    keys.sort(function (a, b) { return a - b; });
+    keys.forEach(function (c) {
+      var col = cols[c], top = Infinity, bot = -1;
+      col.forEach(function (x) { if (x.r < top) top = x.r; if (x.r > bot) bot = x.r; });
+      var H = bot - top + 1; // la colonne part juste au-dessus de sa première case ouverte
+      col.forEach(function (x) { falls.push({ id: x.id, c: c, from: x.r - H - top, to: x.r }); });
+    });
+    var pl = fall(falls), shift = {};
+    keys.forEach(function (c, i) { shift[c] = Math.min(INTRO.maxCol, i * INTRO.colGap); });
+    pl.total = 0; pl.first = 0;
+    Object.keys(pl.items).forEach(function (id) {
+      var it = pl.items[id], e;
+      it.delay += shift[it.c]; e = it.delay + it.dur;
+      if (e > pl.total) pl.total = e;
+      if (!pl.first || e < pl.first) pl.first = e;
+    });
+    pl.intro = true;
+    return pl;
+  }
+  // itération 41 : mélange animé. Les pièces qui changent de place glissent vers le centre (rapetissent, tournent),
+  // puis repartent vers leur nouvelle place ; les plus éloignées du centre partent un peu plus tard (stagger ms par case).
+  // Une pièce qui ne bouge pas (cadenas) n'est pas dans le plan. Une pièce nouvelle (repli du moteur) arrive en fondu.
+  var SHUF = { gather: 260, hold: 110, spread: 400, stagger: 14, maxStagger: 140, scale: 0.5, spin: 160,
+    sound: { up: [260, 1500, 0.28], down: [1500, 320, 0.4], vol: 0.06, chime: [523, 0.14, 0.035] } };
+  function shufflePlan(before, after) {
+    var pb = {}, R = 0, C = 0, items = {}, count = 0, g = 0, s = 0;
+    eachCell(before, function (id, r, c) { pb[id] = [r, c]; if (r + 1 > R) R = r + 1; if (c + 1 > C) C = c + 1; });
+    eachCell(after, function (id, r, c) { if (r + 1 > R) R = r + 1; if (c + 1 > C) C = c + 1; });
+    var center = [(R - 1) / 2, (C - 1) / 2];
+    var dl = function (r, c) { return Math.min(SHUF.maxStagger, Math.round(Math.sqrt((r - center[0]) * (r - center[0]) + (c - center[1]) * (c - center[1])) * SHUF.stagger)); };
+    eachCell(after, function (id, r, c) {
+      if (has(items, id)) return;
+      var f = has(pb, id) ? pb[id] : null;
+      if (f && f[0] === r && f[1] === c) return;
+      var d1 = f ? dl(f[0], f[1]) : 0, d2 = dl(r, c);
+      items[id] = { from: f, to: [r, c], d1: d1, d2: d2, spin: ((r * 7 + c * 3) % 2 ? 1 : -1) * SHUF.spin, fresh: !f };
+      count++;
+      if (f && d1 + SHUF.gather > g) g = d1 + SHUF.gather;
+      if (d2 + SHUF.spread > s) s = d2 + SHUF.spread;
+    });
+    return { items: items, center: center, count: count, gather: g, spread: s, total: count ? g + SHUF.hold + s : 0 };
+  }
   return { FAMILIES: FAMILIES, FAMILY: FAMILY, BASE: BASE, PENTA: PENTA, SPECIAL: SPECIAL, MAX_SPARKS: MAX_SPARKS,
-    MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall, VERSION: '0.40.0' };
+    MAX_SOUNDS: MAX_SOUNDS, family: family, note: note, special: special, plan: plan, FALL: FALL, EASE: EASE, LAND: LAND, easeTime: easeTime, fall: fall,
+    INTRO: INTRO, intro: intro, SHUF: SHUF, shufflePlan: shufflePlan, VERSION: '0.41.0' };
 });

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bim Bim Crash</title>
-<meta name="bim-crash-version" content="0.40.0">
+<meta name="bim-crash-version" content="0.41.0">
 <meta name="claude:search" content="Bim Bim Crash est un jeu de puzzle à associer trois pièces, dans l'esprit des jeux de bonbons, où une petite tortue accompagne le joueur. On avance sur une carte de 110 niveaux répartis en quatre mondes : budget, épargne, avenir et bourse. Chaque plateau fait découvrir une notion d'argent du quotidien, avec étoiles, cauris virtuels, bonus de régularité et une petite mission du jour. Le jeu s'ouvre sur un écran titre ; l'avatar choisi par le joueur le suit sur la carte.">
 <style>
 :root{color-scheme:light;--ind:#252B6B;--ind2:#151A4A;--amb:#F69E23;--gold:#FFC53D;--sky:#4FB8F5;--sea:#1560B4;--ink:#1E2161;--card:#FFFFFF;--muted:#6A5E43}
@@ -148,6 +148,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .pc.hint .in{animation:pulse .7s ease-in-out infinite;filter:drop-shadow(0 0 7px #FFE27A)}
 .pc.pop{transition:transform .2s,opacity .2s;opacity:0}
 .pc.pop .in{transform:scale(1.5)}
+/* itération 41 : halo doré du mélange (CSS seulement) */
+.mixGlow{position:absolute;width:calc(var(--cs,48px)*2.6);height:calc(var(--cs,48px)*2.6);margin:calc(var(--cs,48px)*-1.3) 0 0 calc(var(--cs,48px)*-1.3);border-radius:50%;pointer-events:none;background:conic-gradient(from 0deg,rgba(255,226,140,0),rgba(255,226,140,.75),rgba(255,190,70,0) 40%,rgba(255,226,140,.6) 70%,rgba(255,226,140,0)),radial-gradient(circle,rgba(255,244,205,.9),rgba(255,214,110,.35) 45%,transparent 70%);-webkit-mask:radial-gradient(circle,#000 55%,transparent 71%);mask:radial-gradient(circle,#000 55%,transparent 71%);animation:mixGlow .85s ease-in-out forwards}
+@keyframes mixGlow{0%{opacity:0;transform:scale(.3) rotate(0)}45%{opacity:1;transform:scale(1.08) rotate(200deg)}100%{opacity:0;transform:scale(.7) rotate(400deg)}}
+@media (prefers-reduced-motion:reduce){.mixGlow{display:none}}
 /* itération 40 : rebond d'atterrissage (écrasement puis étirement), après la chute (--ld) */
 .pc.land .in{transform-origin:50% 92%;animation:land .24s ease-out var(--ld,0ms)}
 .pc.pop.land .in,.pc.hint.land .in{animation:none}
@@ -837,7 +841,7 @@ html.fsOn,html.fsOn body{background:#0E1440}
 
 </head>
 <body>
-<script src="jeu-1.js?v=0.40.0"></script>
+<script src="jeu-1.js?v=0.41.0"></script>
 <div id="app">
   <!-- 1 · la carte -->
   <section id="mapScreen" class="screen on" aria-label="Carte du parcours">
@@ -1043,13 +1047,13 @@ html.fsOn,html.fsOn body{background:#0E1440}
   </div>
 </div>
 
-<script src="jeu-2.js?v=0.40.0"></script>
-<script src="jeu-3.js?v=0.40.0"></script>
-<script src="jeu-4.js?v=0.40.0"></script>
-<script src="jeu-5.js?v=0.40.0"></script>
-<script src="jeu-6.js?v=0.40.0"></script>
-<script src="jeu-7.js?v=0.40.0"></script>
-<script src="jeu-8.js?v=0.40.0"></script>
-<script src="jeu-9.js?v=0.40.0"></script>
+<script src="jeu-2.js?v=0.41.0"></script>
+<script src="jeu-3.js?v=0.41.0"></script>
+<script src="jeu-4.js?v=0.41.0"></script>
+<script src="jeu-5.js?v=0.41.0"></script>
+<script src="jeu-6.js?v=0.41.0"></script>
+<script src="jeu-7.js?v=0.41.0"></script>
+<script src="jeu-8.js?v=0.41.0"></script>
+<script src="jeu-9.js?v=0.41.0"></script>
 </body>
 </html>
