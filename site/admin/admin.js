@@ -9,7 +9,7 @@
   const QS = new URLSearchParams(location.search);
   const DEMO = QS.has("demo");
   // Écran → permission requise (doit refléter la matrice de supabase/admin.sql ; la base revérifie tout)
-  const NEED = { tableau: "dashboard.read", utilisateurs: "users.read", abonnements: "abonnements.manage", avis: "avis.moderate", messages: "qualite.read",
+  const NEED = { tableau: "dashboard.read", utilisateurs: "users.read", abonnements: "abonnements.manage", avis: "avis.moderate", cercles: "avis.moderate", messages: "qualite.read",
     qualite: "qualite.read", donnees: "market.read", traitements: "batch.read", moteur: "engine.params", univers: "engine.params", communication: "comms.manage",
     conformite: "compliance.manage", habilitations: "roles.read", audit: "audit.read" };
   const TABS = Object.keys(NEED);
@@ -499,15 +499,16 @@
   const LIB_PROFIL = { prudent: "Prudent", equilibre: "Équilibré", dynamique: "Dynamique" };
   // Compteurs des choses à faire (pour le tableau de bord et les pastilles du menu)
   async function aTraiter() {
-    const r = { demandes: null, avis: null };
+    const r = { demandes: null, avis: null, cercles: null };
     if (S.can("abonnements.manage")) try { const a = await api.abonnements(); r.demandes = (a.demandes || []).length; r.repartition = a.repartition; } catch (e) { /* SQL non installé */ }
     if (S.can("avis.moderate")) try { const a = await api.avis("en_attente"); r.avis = a.stats?.en_attente ?? (a.avis || []).filter((x) => x.statut === "en_attente").length; } catch (e) { /* SQL non installé */ }
+    if (S.can("avis.moderate")) try { r.cercles = (await api.cerclesPublics()).filter((c) => c.signalements > 0 && !c.masque).length; } catch (e) { /* SQL non installé */ }
     return r;
   }
   function pastilles(r) {
     const mettre = (tab, n) => { const a = document.querySelector(`#nav [data-tab="${tab}"]`); if (!a) return;
       a.querySelector(".nav-n")?.remove(); if (n > 0) a.insertAdjacentHTML("beforeend", `<span class="nav-n" aria-label="${n} à traiter">${n}</span>`); };
-    mettre("abonnements", r.demandes || 0); mettre("avis", r.avis || 0);
+    mettre("abonnements", r.demandes || 0); mettre("avis", r.avis || 0); mettre("cercles", r.cercles || 0);
   }
 
   async function vTableau() {
@@ -1358,7 +1359,7 @@
       const m = b.dataset.m === "1";
       if (m && !confirm("Masquer ce cercle ? Il disparaîtra du classement et ses demandes en attente seront refusées.")) return;
       b.disabled = true;
-      try { await api.masquerCercle(b.dataset.masquer, m); toast(m ? "Cercle masqué." : "Cercle à nouveau visible."); afficherCerclesPublics(); }
+      try { await api.masquerCercle(b.dataset.masquer, m); toast(m ? "Cercle masqué." : "Cercle à nouveau visible."); afficherCerclesPublics(); aTraiter().then(pastilles).catch(() => {}); }
       catch (e) { toast("Impossible : " + msgErr(e)); b.disabled = false; }
     }));
   }
@@ -1732,10 +1733,14 @@
   async function vAvis() {
     $("#v-avis").innerHTML = `<h1 id="h-avis-p">Avis des utilisateurs</h1>
       <p class="muted page-intro">Publiez ou refusez les avis en attente ; les meilleurs défilent sur la vitrine.</p>
-      <div class="card" id="avis-adm" aria-labelledby="h-avis"><h2 id="h-avis">Avis</h2><p class="muted">Chargement…</p></div>
-      <div class="card" id="cercles-adm" aria-labelledby="h-cpub"><h2 id="h-cpub">Cercles publics</h2><p class="muted">Chargement…</p></div>`;
+      <div class="card" id="avis-adm" aria-labelledby="h-avis"><h2 id="h-avis">Avis</h2><p class="muted">Chargement…</p></div>`;
     await afficherAvis("en_attente");
-    afficherCerclesPublics();
+  }
+  async function vCercles() {
+    $("#v-cercles").innerHTML = `<h1 id="h-cercles">Cercles publics</h1>
+      <p class="muted page-intro">Les cercles signalés par les utilisateurs apparaissent en premier. Un cercle masqué disparaît de « Découvrir les cercles ».</p>
+      <div class="card" id="cercles-adm" aria-labelledby="h-cpub"><h2 id="h-cpub">Cercles publics</h2><p class="muted">Chargement…</p></div>`;
+    await afficherCerclesPublics();
   }
   // ------------------------------------------------------------ messages et retours (Nous contacter, problèmes, idées, petites questions)
   const TYPES_MSG = { contact: "Contact", probleme: "Problème", idee: "Idée", avis_rapide: "Petite question" };
@@ -1776,7 +1781,7 @@
       try { await api.majMessage(+s2.dataset.msgStatut, s2.value, null); toast("Statut mis à jour."); vMessages(); } catch (e) { toast("Impossible : " + msgErr(e)); }
     };
   }
-  const VIEWS = { tableau: vTableau, utilisateurs: vUtilisateurs, abonnements: vAbonnements, avis: vAvis, messages: vMessages, qualite: vQualite, donnees: vDonnees, traitements: vTraitements, moteur: vMoteur, univers: vUnivers,
+  const VIEWS = { tableau: vTableau, utilisateurs: vUtilisateurs, abonnements: vAbonnements, avis: vAvis, cercles: vCercles, messages: vMessages, qualite: vQualite, donnees: vDonnees, traitements: vTraitements, moteur: vMoteur, univers: vUnivers,
     communication: vCommunication, conformite: vConformite, habilitations: vHabilitations, audit: vAudit };
 
   // ------------------------------------------------------------ navigation
