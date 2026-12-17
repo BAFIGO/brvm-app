@@ -68,8 +68,8 @@
       // messages audio « Écouter · 1 min » : stockage public « audios », écriture réservée à comms.manage + MFA (supabase/audios.sql)
       audios: {
         lister: async (l) => { const { data, error } = await sb.storage.from("audios").list(l, { limit: 200 }); if (error) throw error; return data || []; },
-        deposer: async (l, cle, file) => {
-          const { error } = await sb.storage.from("audios").upload(`${l}/${cle}`, file, { upsert: true, contentType: file.type || "audio/mpeg", cacheControl: "604800" });
+        deposer: async (l, cle, file, type) => {
+          const { error } = await sb.storage.from("audios").upload(`${l}/${cle}`, file, { upsert: true, contentType: type || file.type || "audio/mpeg", cacheControl: "604800" });
           if (error) throw error;
         },
         supprimer: async (l, cle) => { const { error } = await sb.storage.from("audios").remove([`${l}/${cle}`]); if (error) throw error; },
@@ -1288,13 +1288,23 @@
   // Messages audio : un fichier par message et par langue (français, wolof), déposé ici, écouté dans l'application.
   // Le bouton « Écouter » n'apparaît dans l'application que pour les messages déposés.
   const AUDIO_MAX = 2 * 1024 * 1024, AUDIO_TYPES = /^audio\/(mpeg|mp3|mp4|x-m4a|aac|ogg|webm|opus)$/;
+  // C24 (CT-BAF-106 / ANO-015) : formats standard acceptés (mêmes types que le stockage « audios », 2 Mo) ; le type est
+  // déduit de l'extension quand le navigateur n'en donne pas ou donne une variante (« audio/m4a », « audio/x-aac »…).
+  // MP3 et M4A (AAC) se lisent sur tous les téléphones ; OGG et WebM (Opus) pas sur les iPhone anciens.
+  const AUDIO_EXT = { mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", webm: "audio/webm" };
+  const AUDIO_VARIANTES = { "audio/m4a": "audio/mp4", "audio/x-aac": "audio/aac", "audio/x-mp3": "audio/mpeg", "audio/x-mpeg": "audio/mpeg", "audio/mpeg3": "audio/mpeg" };
+  const typeAudio = (f) => {
+    const t = AUDIO_VARIANTES[(f.type || "").toLowerCase()] || (f.type || "").toLowerCase();
+    if (AUDIO_TYPES.test(t)) return t;
+    return AUDIO_EXT[(/\.([a-z0-9]+)$/i.exec(f.name || "") || [])[1]?.toLowerCase()] || null;
+  };
   async function vAudios(box) {
     const CAT = window.BAFI_AUDIOS || { langues: {}, cles: {} }, L = Object.keys(CAT.langues);
     let liste = {};
     try { for (const l of L) liste[l] = new Map((await api.audios.lister(l)).map((o) => [o.name, o])); }
     catch (e) { box.innerHTML = `<h2>Messages audio « Écouter · 1 min »</h2><div class="notice bad">Stockage « audios » indisponible : ${esc(msgErr(e))}. Exécutez une fois supabase/audios.sql dans Supabase.</div>`; return; }
     box.innerHTML = `<h2>Messages audio « Écouter · 1 min »</h2>
-      <p class="small muted">Un fichier par message et par langue : MP3 ou M4A, 2 Mo au plus (une minute de voix pèse environ 300 Ko).
+      <p class="small muted">Un fichier par message et par langue : MP3 ou M4A (lus sur tous les téléphones ; OGG et WebM acceptés mais pas lus par les iPhone anciens ; WAV refusé, trop lourd), 2 Mo au plus (une minute de voix pèse environ 300 Ko).
         Enregistrez au calme, téléphone à 20 cm de la bouche. Le bouton « Écouter » n'apparaît dans l'application que pour les messages déposés.</p>
       <div class="scroll-x"><table class="dtable"><thead><tr><th>Message</th>${L.map((l) => `<th>${esc(CAT.langues[l])}</th>`).join("")}</tr></thead><tbody>
       ${Object.entries(CAT.cles).map(([k, c]) => `<tr><td><b>${esc(c.titre)}</b><br><span class="small muted">${esc(c.ou)}</span>
@@ -1303,14 +1313,16 @@
           return `<td>${o ? `<span class="status ok">Déposé</span> <span class="small muted">${o.metadata?.size ? Math.round(o.metadata.size / 1024) + " Ko" : ""}</span>
             <div class="actions" style="justify-content:flex-start"><button type="button" class="btn small" data-au-ecouter="${l}|${k}">Écouter</button>
             <button type="button" class="btn small danger" data-au-suppr="${l}|${k}">Retirer</button></div>` : `<span class="muted">Absent</span>`}
-            <label class="btn small">${o ? "Remplacer" : "Déposer"}<input type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/webm" data-au-dep="${l}|${k}" style="position:absolute;opacity:0;width:1px;height:1px"></label></td>`; }).join("")}</tr>`).join("")}
+            <label class="btn small">${o ? "Remplacer" : "Déposer"}<input type="file" accept=".mp3,.m4a,.aac,.ogg,.oga,.opus,.webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/webm" data-au-dep="${l}|${k}" style="position:absolute;opacity:0;width:1px;height:1px"></label></td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div><audio id="au-lecteur" preload="none"></audio>`;
     box.querySelectorAll("[data-au-dep]").forEach((i) => i.addEventListener("change", async () => {
       const f = i.files?.[0], [l, k] = i.dataset.auDep.split("|");
       if (!f) return;
       if (f.size > AUDIO_MAX) { toast("Fichier trop lourd : 2 Mo au plus. Exportez en MP3 ou M4A, voix seule."); return; }
-      if (f.type && !AUDIO_TYPES.test(f.type)) { toast("Format non accepté : MP3 ou M4A."); return; }
-      try { await api.audios.deposer(l, k, f); toast(`« ${CAT.cles[k].titre} » (${CAT.langues[l]}) déposé.`); vAudios(box); }
+      const type = typeAudio(f);
+      if (!type) { toast(/wav|wave|aiff|flac/i.test(f.type + f.name) ? "Format non accepté : exportez ce fichier en MP3 ou M4A (2 Mo au plus)." : "Format non accepté : MP3 ou M4A (OGG, WebM acceptés)."); return; }
+      try { await api.audios.deposer(l, k, f, type);
+        toast(`« ${CAT.cles[k].titre} » (${CAT.langues[l]}) déposé.` + (/ogg|webm/.test(type) ? " Pour les iPhone anciens, préférez MP3 ou M4A." : "")); vAudios(box); }
       catch (e) { toast("Dépôt refusé : " + msgErr(e)); }
     }));
     box.querySelectorAll("[data-au-ecouter]").forEach((b) => b.addEventListener("click", () => {

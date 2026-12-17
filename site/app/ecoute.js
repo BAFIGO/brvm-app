@@ -81,7 +81,9 @@
     audio.preload = "none";
     audio.src = url(l, cle);
     audio.onended = arreter;
-    audio.onerror = () => { arreter(); window.BRVM_APP?.toast?.("Le message n'a pas pu être lu. Vérifiez votre connexion."); };
+    // C24 (ANO-015) : un format que le téléphone ne sait pas lire (code 4) n'est pas un problème de connexion
+    audio.onerror = () => { const fmt = audio.error?.code === 4; arreter();
+      window.BRVM_APP?.toast?.(fmt ? "Ce téléphone ne sait pas lire ce message audio. Signalez-le-nous via « Nous contacter »." : "Le message n'a pas pu être lu. Vérifiez votre connexion."); };
     enCours = { cle, bouton: b }; etat(b, true);
     audio.play().catch(() => arreter());
   });
