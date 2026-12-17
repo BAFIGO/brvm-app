@@ -1094,6 +1094,11 @@
     else if (a === "valider") {
       const dep = Object.fromEntries(Object.entries(FX.dep).filter(([, x]) => +x > 0)), rev = Object.fromEntries(Object.entries(FX.rev).filter(([, x]) => +x > 0));
       const tot = somme(rev), ry = FX.jour ? "jour" : "mois";
+      // C13 (commentaire CT-BAF-027) : en plus de l'alerte, un budget dont les dépenses dépassent les rentrées n'est pas enregistré
+      if (somme(dep) > tot) {
+        app().toast("Vos dépenses dépassent vos rentrées : budget non enregistré.", { detail: `Dépenses ${F(somme(dep))} pour ${F(tot)} de rentrées : réduisez-les d'au moins ${F(somme(dep) - tot)}.` });
+        return;
+      }
       b.disabled = true;
       await sauver({ charges: { depenses: dep, revenus: rev, mois: moisCle(0) }, profil: FX.garde, rythme: ry, ...(tot ? { revenu: ry === "jour" ? Math.round(tot / 26) : tot } : {}) });
       dlgF.close();
