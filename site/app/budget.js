@@ -1428,7 +1428,7 @@
     const h1 = v.querySelector("h1");
     const bourse = document.createElement("details");
     bourse.className = "card bu-bourse";
-    bourse.innerHTML = `<summary><span class="bu-tuile clair petit">${ic('<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>')}</span><b>Ma bourse aujourd'hui</b><small>alertes, récap du soir, marché</small></summary>`;
+    bourse.innerHTML = `<summary><span class="bu-tuile clair petit">${ic('<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>')}</span><b>Ma bourse aujourd'hui</b><small>proposition du soir, alertes, récap, marché</small></summary>`;
     [...v.children].filter((n) => n !== h1).forEach((n) => bourse.appendChild(n));
     const haut = document.createElement("div");
     haut.className = "bu-acc-det";

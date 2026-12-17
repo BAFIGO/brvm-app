@@ -1305,7 +1305,8 @@
       const nV = ordres.filter((o) => o.sens === "VENTE").length, nA = ordres.length - nV;
       const resume = !ordres.length ? "Rien à faire pour l'instant"
         : [nA ? `${nA} achat${nA > 1 ? "s" : ""}` : "", nV ? `${nV} vente${nV > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et ") + (SIM() ? " simulés" : " proposés") + " ce soir";
-      h += `<details class="card ordres ordres-pli sim-zone"${S.ui.ordresOuverts ? " open" : ""}><summary><span class="op-t"><span class="sim-pastille">Simulation</span> ${SIM() ? "Ajustements simulés" : "Ordres proposés"}</span>
+      // C23 (CT-BAF-091) : la proposition du soir est dépliée d'office quand elle contient des ordres ; l'utilisateur peut la replier
+      h += `<details class="card ordres ordres-pli sim-zone"${(S.ui.ordresOuverts ?? ordres.length > 0) ? " open" : ""}><summary><span class="op-t"><span class="sim-pastille">Simulation</span> ${SIM() ? "Ajustements simulés" : "Ordres proposés"}</span>
         <span class="op-r">${resume}</span></summary>`;
       if (!ordres.length) {
         h += investi < 0.5 && L.cash > MIN_LINE
