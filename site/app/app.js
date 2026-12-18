@@ -2379,6 +2379,7 @@
           <div class="why">${u.mkTab === "actions" ? reperes(r) + histoAnnuel(r.historique_annuel, "action") : `<p class="small muted mk-id">${esc(r.code)} · score ${N(r.score)} sur 100</p>`}
             ${u.mkTab === "opcvm" ? histoAnnuel(r.historique_annuel, "opcvm") : ""}
             ${u.mkTab === "actions" && r.courbe ? `<div class="mk-courbe">${spark(r.courbe, 160, 40)}<span class="small muted">${esc(r.code)} · 3 derniers mois</span></div>` : ""}${det}
+            ${u.mkTab === "actions" ? `<button type="button" class="btn mk-op-l" data-comparer="${esc(r.code)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg> Comparer</button>` : ""}
             <button type="button" class="btn mk-op-l" data-op-titre="${esc(r.code)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Noter un achat ou une vente</button></div></details></li>`;
     }
     h += `</ul>${court ? `<div class="actions"><button class="btn" id="mk-tout">Voir les ${list.length} titres</button></div>`
@@ -4091,6 +4092,91 @@
     window.print();
   }
   document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-rapport]")) ouvrirRapport(); });
+
+  // ---------------------------------------------------------------- B4 : comparateur de titres (Investisseur)
+  // Maquette validée le 15/12/2026 sous réserve : chaque ligne et le graphique indiquent leur période de référence.
+  // Données historiques et publiques uniquement (analyse du soir, historique annuel, dividendes publiés) : pas de « meilleur choix ».
+  const CMP_COUL = ["#1B2768", "#B54708", "#0F7B8A"];
+  function cmpDernierDiv(code, r) {
+    const d = (S.divs || []).filter((x) => x.code === code && x.ex_date <= today()).sort((a, b) => (a.ex_date < b.ex_date ? 1 : -1))[0];
+    if (d) return { v: +d.montant, lib: `détaché le ${D(d.ex_date)}` };
+    const a = (r.historique_annuel?.annees || []).filter((x) => +x.dividende > 0).pop();
+    return a ? { v: +a.dividende, lib: `versé en ${a.annee}` } : null;
+  }
+  function cmpCourbe(codes) {
+    // cours au 31/12 de chaque année (ajustés des fractionnements) puis cours du jour ; base 100 à la première fin d'année commune
+    const series = codes.map((c) => { const r = S.actions.get(c), an = (r?.historique_annuel?.annees || []).filter((x) => !x.en_cours && ok(x.cours));
+      return { c, pts: [...an.map((x) => [String(x.annee), +x.cours]), ...(ok(r?.cours) ? [["auj", +r.cours]] : [])] }; });
+    const annees = series.map((s) => s.pts.filter(([k]) => k !== "auj").map(([k]) => k));
+    const communes = annees.reduce((a, l) => a.filter((k) => l.includes(k)), annees[0] || []).sort();
+    const depart = communes.slice(-5)[0];
+    if (!depart) return null;
+    const cles = [...communes.filter((k) => k >= depart), "auj"];
+    const lignes = series.map((s) => { const m = new Map(s.pts), b0 = m.get(depart); return { c: s.c, v: cles.map((k) => (m.has(k) && b0 ? (m.get(k) / b0) * 100 : null)) }; });
+    const vals = lignes.flatMap((l) => l.v).filter(ok), lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+    const W = 326, H = 190, x0 = 34, x1 = W - 6, y0 = 14, y1 = H - 24, X = (i) => x0 + (i / (cles.length - 1)) * (x1 - x0), Y = (v) => y1 - ((v - lo) / span) * (y1 - y0);
+    const gr = [lo, lo + span / 3, lo + (2 * span) / 3, hi];
+    const fin = lignes.map((l) => `${l.c} ${Math.round(l.v[l.v.length - 1] ?? NaN)}`).join(", ");
+    const svg = `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours en base 100 depuis le 31/12/${depart} : ${esc(fin)}">
+      <g class="cmp-grille">${gr.map((v) => `<path d="M${x0} ${Y(v).toFixed(1)}H${x1}"/>`).join("")}</g>
+      <g class="cmp-ax">${gr.map((v) => `<text x="0" y="${(Y(v) + 4).toFixed(1)}">${Math.round(v)}</text>`).join("")}
+        <text x="${x0}" y="${H - 6}">${depart}</text><text x="${x1}" y="${H - 6}" text-anchor="end">aujourd'hui</text></g>
+      ${lignes.map((l, i) => { const p = l.v.map((v, k) => (ok(v) ? `${X(k).toFixed(1)} ${Y(v).toFixed(1)}` : null)).filter(Boolean);
+        return p.length > 1 ? `<path d="M${p.join(" L")}" fill="none" stroke="${CMP_COUL[i]}" stroke-width="2.5" stroke-linejoin="round"${i === 1 ? ' stroke-dasharray="6 4"' : ""}/>` : ""; }).join("")}</svg>`;
+    return { svg, depart };
+  }
+  function comparateurHtml(codes) {
+    const R = codes.map((c) => S.actions.get(c)).filter(Boolean), dateSeance = R[0]?.date || S.seance?.date;
+    const tete = `<tr><th scope="col"><span class="sr-only">Critère</span></th>${R.map((r, i) => `<th scope="col" class="num" style="color:${CMP_COUL[i]}">${esc(r.code)}<span class="cmp-nom">${esc(nomLisible(r.nom || ""))}</span></th>`).join("")}</tr>`;
+    const v1a = (r) => { const p = r.courbe?.points; return p?.length > 1 && +p[0] > 0 ? +p[p.length - 1] / +p[0] - 1 : null; };
+    const c0 = R.find((r) => r.courbe?.debut)?.courbe;
+    const ligne = (lib, per, f) => `<tr><th scope="row">${lib}<span class="cmp-per">${per}</span></th>${R.map((r) => `<td class="num">${f(r)}</td>`).join("")}</tr>`;
+    const divs = new Map(R.map((r) => [r.code, cmpDernierDiv(r.code, r)]));
+    const courbe = cmpCourbe(R.map((r) => r.code));
+    return `<section class="card cmp-t"><div class="scroll-x"><table class="dtable cmp-table"><thead>${tete}</thead><tbody>
+      ${ligne("Score Bafi Finance", `sur 100, au ${D(dateSeance)}`, (r) => `<b>${N(Math.round(r.score))}</b>`)}
+      ${ligne("Cours", `clôture du ${D(dateSeance)}, en F`, (r) => N(r.cours))}
+      ${ligne("Sur 1 an", c0 ? `du ${D(c0.debut)} au ${D(c0.fin)}` : "–", (r) => `<span class="${cls(v1a(r))}">${P(v1a(r))}</span>`)}
+      ${ligne("PER", "cours ÷ bénéfice par action du dernier exercice publié", (r) => (ok(r.per) && r.per > 0 ? nf1.format(r.per) : "–"))}
+      ${ligne("Rendement du dividende", "dernier dividende ÷ cours", (r) => P(r.rendement_div, false))}
+      ${ligne("Dernier dividende net", "par action", (r) => { const d = divs.get(r.code); return d ? `${F(d.v)}<span class="cmp-per">${esc(d.lib)}</span>` : "–"; })}
+      </tbody></table></div></section>
+      <section class="card cmp-g"><h3>Cours sur 5 ans ${courbe ? `<span class="muted">(base 100 au 31/12/${courbe.depart})</span>` : ""}</h3>
+        ${courbe ? `${courbe.svg}<ul class="cmp-leg">${R.map((r, i) => `<li><i style="background:${CMP_COUL[i]}"></i>${esc(r.code)}</li>`).join("")}</ul>
+          <p class="small muted">Cours de fin d'année ajustés des fractionnements, puis cours du ${D(dateSeance)}. On compare l'évolution, pas le prix.</p>`
+          : `<p class="small muted">Historique commun trop court pour comparer ces titres sur plusieurs années.</p>`}
+        <p class="small muted">Données historiques uniquement, sans recommandation. Les performances passées ne préjugent pas des performances futures.</p></section>`;
+  }
+  async function ouvrirComparateur(code) {
+    let d = $("#dlg-cmp");
+    if (!d) {
+      document.body.insertAdjacentHTML("beforeend", `<dialog id="dlg-cmp" class="div-dlg cmp-dlg" aria-labelledby="cmp-t"><div class="div-c">
+        <div class="div-h"><h2 id="cmp-t">Comparer</h2><button type="button" class="btn small" data-cmp-fermer>Fermer</button></div>
+        <div class="cmp-choix"></div><div class="cmp-corps" aria-live="polite"></div></div></dialog>`);
+      d = $("#dlg-cmp");
+      d.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button"); if (!b) return;
+        if (b.hasAttribute("data-cmp-fermer")) return d.close();
+        if (b.dataset.cmpRetirer) { S.ui.cmp = S.ui.cmp.filter((c) => c !== b.dataset.cmpRetirer); remplir(); }
+      });
+      d.addEventListener("change", (ev) => { const s = ev.target.closest("[data-cmp-ajout]"); if (s?.value && S.ui.cmp.length < 3) { S.ui.cmp.push(s.value); remplir(); } });
+    }
+    const remplir = () => {
+      const codes = S.ui.cmp, autres = [...S.actions.values()].filter((r) => !codes.includes(r.code)).sort((a, b) => String(a.nom).localeCompare(String(b.nom), "fr"));
+      $(".cmp-choix", d).innerHTML = `${codes.map((c, i) => `<span class="cmp-puce" style="background:${CMP_COUL[i]}">${esc(c)}${codes.length > 1
+          ? `<button type="button" data-cmp-retirer="${esc(c)}" aria-label="Retirer ${esc(c)} de la comparaison"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}</span>`).join("")}
+        ${codes.length < 3 ? `<label class="cmp-ajout"><span class="sr-only">Ajouter un titre à comparer</span><select data-cmp-ajout><option value="">+ Ajouter un titre (3 au plus)</option>
+          ${autres.map((r) => `<option value="${esc(r.code)}">${esc(r.code)} · ${esc(nomLisible(r.nom || ""))}</option>`).join("")}</select></label>` : ""}`;
+      $(".cmp-corps", d).innerHTML = codes.length > 1 ? comparateurHtml(codes)
+        : `<p class="small muted">Choisissez 1 ou 2 autres titres à comparer avec ${esc(codes[0])}.</p>${comparateurHtml(codes)}`;
+    };
+    S.ui.cmp = [code];
+    if (!d.open) d.showModal();
+    if (!acces(2)) { $(".cmp-choix", d).innerHTML = ""; $(".cmp-corps", d).innerHTML = verrou(2, "Comparer 2 ou 3 titres côte à côte"); return; }
+    if (S.divs === undefined) { try { S.divs = (await api.dividendes()) || []; } catch (e) { S.divs = []; } }
+    remplir();
+  }
+  document.addEventListener("click", (ev) => { const b = ev.target.closest?.("[data-comparer]"); if (b && S.actions?.has(b.dataset.comparer)) ouvrirComparateur(b.dataset.comparer); });
 
   // ---------------------------------------------------------------- B2 : planchers (validé le 15/12/2026 avec réserve)
   // La règle : le plancher automatique (plancher suiveur de la vue v_alertes_positions), suivi en permanence.

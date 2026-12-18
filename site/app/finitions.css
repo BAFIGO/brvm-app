@@ -1299,3 +1299,36 @@ li[data-pos] { position: relative; padding-top: 52px !important; }
   #rapport-print .card { break-inside: avoid; box-shadow: none; border: 1px solid #DADDEA; }
   #rapport-print, #rapport-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* B4 : comparateur de titres (maquette validée le 15/12/2026) */
+.cmp-choix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cmp-puce { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px 0 12px; border-radius: 999px; color: #fff; font-weight: 700; font-size: .9rem; }
+.cmp-puce:not(:has(button)) { padding-right: 12px; }
+.cmp-puce button { all: unset; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; border-radius: 999px; }
+.cmp-puce button:focus-visible { outline: 2px solid #fff; }
+.cmp-puce svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.cmp-ajout select { min-height: 36px; border-radius: 999px; border: 1px dashed var(--muted); background: var(--surface); color: var(--text); padding: 0 12px; font: inherit; font-size: .9rem; max-width: 100%; }
+.cmp-corps { display: grid; gap: 12px; }
+.cmp-t { padding-left: 0; padding-right: 0; }
+.cmp-table { width: 100%; font-size: .9rem; }
+.cmp-table th[scope="row"] { text-align: left; font-weight: 400; padding: 10px 12px; }
+.cmp-table thead th { padding: 8px; vertical-align: bottom; }
+.cmp-table td { padding: 10px 8px; vertical-align: top; }
+.cmp-table td:last-child, .cmp-table thead th:last-child { padding-right: 12px; }
+.cmp-nom { display: block; margin-top: 2px; font-size: .72rem; font-weight: 400; color: var(--muted); line-height: 1.25; }
+.cmp-per { display: block; margin-top: 2px; font-size: .75rem; line-height: 1.3; color: var(--muted); font-weight: 400; }
+.cmp-g h3 { margin: 0 0 8px; font-size: 1.02rem; } .cmp-g h3 .muted { font-weight: 400; font-size: .85rem; }
+.cmp-svg { width: 100%; height: auto; display: block; }
+.cmp-grille path { stroke: var(--border); stroke-width: 1; }
+.cmp-ax text { font-size: 11px; fill: var(--muted); }
+.cmp-leg { list-style: none; margin: 4px 0 0; padding: 0; display: flex; gap: 14px; font-size: .85rem; font-weight: 600; }
+.cmp-leg i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.cmp-table { table-layout: fixed; }
+.cmp-table th, .cmp-table td { white-space: normal; overflow-wrap: anywhere; }
+.cmp-table th[scope="row"] { width: 34%; padding-right: 6px; }
+.cmp-table thead th:first-child { width: 34%; }
+.cmp-table thead th { text-align: right; }
+.cmp-table td { text-align: right; }
+.cmp-dlg .cmp-corps, .cmp-dlg .cmp-t { min-width: 0; }
+.cmp-table th[scope="row"], .cmp-table thead th:first-child { width: 31%; }
+.cmp-table td { font-size: .85rem; padding-left: 4px; padding-right: 4px; overflow-wrap: normal; }
+.cmp-table td > span:not(.cmp-per) { white-space: nowrap; }

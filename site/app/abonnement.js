@@ -109,6 +109,7 @@
         points: [["Bourse", "analyses financières complètes, ratios et notations d'agences, simulateur avancé (comparer les profils, tester un montant)"],
                  ["Dividendes", "calendrier des dividendes de vos titres : à enregistrer, à venir, reçus"],
                  ["Rapport mensuel", "votre mois face à la BRVM Composite, gain net, opérations, en PDF"],
+                 ["Comparateur", "2 ou 3 titres côte à côte : score, ratios, dividende, cours sur 5 ans"],
                  ["Bim Bim Chat", `${n(i.questions)} questions par mois${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`]] },
     ].filter((f) => f.k === "decouverte" || f.mois != null);
   }
