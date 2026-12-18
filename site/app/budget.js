@@ -1101,8 +1101,17 @@
       }
       b.disabled = true;
       await sauver({ charges: { depenses: dep, revenus: rev, mois: moisCle(0) }, profil: FX.garde, rythme: ry, ...(tot ? { revenu: ry === "jour" ? Math.round(tot / 26) : tot } : {}) });
+      // C14 (commentaire CT-BAF-029) : à la création, le plan pour garder suit la fréquence des rentrées
+      // (rentrées par jour → chaque jour ouvré ; par mois → chaque mois), si aucun plan n'existe ; modifiable dans Mon coffre
+      let plan = null;
+      if (!FX.modif && gardeMois() > 0) {
+        const quotidien = ry === "jour", montant = quotidien ? Math.ceil(gardeMois() / 21.7 / 100) * 100 : Math.round(gardeMois() / 500) * 500;
+        try { plan = await app().planAuto?.({ montant, rythme: quotidien ? "quotidien" : "mensuel" }); } catch (e) { plan = null; }
+      }
       dlgF.close();
-      app().toast(FX.modif ? "Budget prévu enregistré." : "Votre budget est enregistré.", { detail: `Vous gardez ${F(gardeMois())} par mois, et vous verrez le dépensé face au prévu.` });
+      app().toast(FX.modif ? "Budget prévu enregistré." : "Votre budget est enregistré.", { detail: plan
+        ? `Votre plan pour garder est prêt : ${F(plan.montant)} ${plan.rythme === "quotidien" ? "chaque jour ouvré" : "chaque mois"}. Modifiable dans Mon coffre.`
+        : `Vous gardez ${F(gardeMois())} par mois, et vous verrez le dépensé face au prévu.` });
     }
   }
   // passage à l'étape 3 : la sécurité est pleine et le coffre a atteint 100 000 F (le seuil pour aller vers une SGI) ;

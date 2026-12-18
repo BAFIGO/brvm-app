@@ -4283,6 +4283,12 @@
                         },
                         epargneResume: () => { const e = epargne(); return e ? { solde: Math.max(0, e.solde || 0), serie: e.serie || 0, plan: e.plan || null, envoye: +e.envoye || 0,
                           mv: (e.mv || []).map((m) => ({ date: m.date, type: m.type, montant: m.montant })) } : null; },
+                        // C14 : plan d'épargne créé avec le budget, seulement si aucun plan n'existe encore (jamais écrasé)
+                        planAuto: async (pl) => {
+                          if (!S.coffre || S.coffre.plan?.montant || !(pl?.montant > 0)) return null;
+                          const plan = { montant: Math.round(pl.montant), rythme: pl.rythme, jours_ouvres: pl.rythme === "quotidien", objectif: null, debut: today() };
+                          await api.savePlan(plan); S.coffre.plan = plan; return plan;
+                        },
                         saveProfil: async (p) => { await api.saveProfil(S.user.id, p); Object.assign(S.profil, p); window.dispatchEvent(new Event("brvm:profil")); },
                         regularite: () => {
                           const ep = epargne(); if (!ep?.plan?.montant) return null;
