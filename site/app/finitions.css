@@ -1261,3 +1261,6 @@ li[data-pos] { position: relative; padding-top: 52px !important; }
 .pl-dlg label { display: grid; gap: 6px; font-size: .9rem; color: var(--muted); }
 .pl-saisie { display: flex; align-items: center; gap: 8px; } .pl-saisie input { flex: 1 1 auto; min-width: 0; font-size: 1.1rem; } .pl-saisie b { color: var(--text); }
 .pl-l li { display: flex; align-items: center; gap: 10px; } .pl-l .main { flex: 1 1 auto; min-width: 0; }
+/* A1 – textes v2 des formules : le nombre de titres suivis en tête de chaque carte */
+.ab-titres { margin: 4px 0 2px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .95rem; }
+.ab-f.actuelle .ab-titres { background: var(--surface); }
