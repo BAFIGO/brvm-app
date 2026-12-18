@@ -161,6 +161,9 @@
         e.textContent = `ou ${F(a.prix)} par an${offerts > 0 ? `, ${offerts} mois offert${offerts > 1 ? "s" : ""}` : ""}`;
       });
       $$("[data-q]").forEach((e) => { const [f, k] = e.dataset.q.split("."); if (Q[f]?.[k] != null) e.textContent = nf.format(Q[f][k]); });
+      // A1 – nombre de titres suivis par formule (NULL = illimité), réglé dans la console
+      $$("[data-titres]").forEach((e) => { const x = Q[e.dataset.titres]; if (!x || !("titres" in x)) return;
+        e.textContent = x.titres == null ? "Titres suivis illimités" : `${nf.format(x.titres)} titre${x.titres > 1 ? "s" : ""} suivi${x.titres > 1 ? "s" : ""} en bourse`; });
       $$("[data-pack]").forEach((e) => {
         const x = T[e.dataset.pack]; if (!x) return;
         e.textContent = x.credit_questions ? `${nf.format(x.credit_questions)} questions à Bim Bim pour ${F(x.prix)}` : `${nf.format(x.credit_pages)} pages importées pour ${F(x.prix)}`;
@@ -168,6 +171,8 @@
     } catch (e) { /* tables pas encore créées : les tarifs affichés restent ceux de la page */ }
   }
   tarifs();
+  // A1 : Bim Bim Crash n'est annoncé que là où le jeu est ouvert (config.js : jeu)
+  if (CFG.jeu) $$("[data-jeu]").forEach((e) => (e.hidden = false));
 
   // ------------------------------------------------------------ conditions d'utilisation (si publiées)
   async function cgu() {

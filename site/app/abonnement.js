@@ -73,8 +73,8 @@
   const DEF_PRIX = { essentiel_mois: ["Essentiel · 1 mois", 1000, 1], essentiel_3mois: ["Essentiel · 3 mois", 2700, 3], essentiel_an: ["Essentiel · 1 an", 10000, 12],
     investisseur_mois: ["Investisseur · 1 mois", 3000, 1], investisseur_an: ["Investisseur · 1 an", 30000, 12],
     pack_questions: ["Pack Bim Bim · 50 questions", 500, 0, 50, 0], pack_pages: ["Pack import · 20 pages", 500, 0, 0, 20] };
-  const DEF_Q = { decouverte: { questions: 10, questions_debut: 20, approfondies: 0, pages: 2 }, essentiel: { questions: 100, questions_debut: 0, approfondies: 0, pages: 15 },
-    investisseur: { questions: 300, questions_debut: 0, approfondies: 20, pages: 40 } };
+  const DEF_Q = { decouverte: { questions: 10, questions_debut: 20, approfondies: 0, pages: 2, titres: 2 }, essentiel: { questions: 100, questions_debut: 0, approfondies: 0, pages: 15, titres: 5 },
+    investisseur: { questions: 300, questions_debut: 0, approfondies: 20, pages: 40, titres: null } };
   // Offres actives : { objet: [libellé, prix, durée en mois, questions du pack, pages du pack] }
   function offres() {
     const t = app?.tarifs?.()?.tarifs;
@@ -85,26 +85,30 @@
     const q = app?.tarifs?.()?.quotas;
     return q?.length ? Object.fromEntries(q.map((x) => [x.formule, x])) : DEF_Q;
   }
+  // A1 – textes v2 des formules (planche du 15/12/2026, livrés le 18/12/2026) : chaque carte commence par le nombre de titres
+  // suivis (réglé dans la console, quotas_formules.titres), puis les points regroupés par thème [thème, texte].
+  // Seuls les services livrés sont annoncés ; Bim Bim Crash n'apparaît que là où le jeu est ouvert (config.js : jeu).
+  const titresSuivis = (t) => t == null ? "Titres suivis illimités" : `${nf.format(t)} titre${t > 1 ? "s" : ""} suivi${t > 1 ? "s" : ""} en bourse`;
   function formules() {
     const o = offres(), q = quotas(), n = (v) => nf.format(v);
     const d = q.decouverte, e = q.essentiel, i = q.investisseur;
+    const jeu = window.BRVM_CONFIG?.jeu ? [["Bim Bim Crash", "apprendre à gérer son argent en jouant : on aligne des pièces pour remplir son coffre, payer ses factures et passer les imprévus, monde après monde. Vies et cauris virtuels, jamais d'argent réel"]] : [];
     return [
-      { k: "decouverte", nom: "Découverte", mois: 0, an: 0, pour: "Pour découvrir et prendre l'habitude",
-        points: ["Mon budget : ce que je peux dépenser aujourd'hui, les trois gestes", "Budget prévu en images, dépensé face au prévu",
-                 "Mon coffre : un seul plan, trois poches (sécurité, projets, bourse)", "Mes objectifs, Mon avenir (âge de liberté)",
-                 "Séries, trophées, bilan de la semaine, rappel du soir", "1 cercle d'épargne",
-                 "Suivi réel de vos placements, point du soir", "Score, diagnostic financier et tendance de chaque titre",
-                 d.questions_debut > d.questions ? `Bim Bim : ${n(d.questions_debut)} questions la 1re semaine, puis ${n(d.questions)} par mois` : `Bim Bim : ${n(d.questions)} questions par mois`] },
+      { k: "decouverte", nom: "Découverte", mois: 0, an: 0, pour: "Pour découvrir et prendre l'habitude", titres: titresSuivis(d.titres ?? 2),
+        points: [["Budget et épargne", "ce que je peux dépenser aujourd'hui, budget prévu, Mon coffre, objectifs, séries et trophées, 1 cercle d'épargne"],
+                 ["Bourse", "suivi réel de vos placements, point du soir, score et tendance de chaque titre"],
+                 ["Bim Bim Chat", d.questions_debut > d.questions ? `${n(d.questions_debut)} questions la 1re semaine, puis ${n(d.questions)} par mois` : `${n(d.questions)} questions par mois`],
+                 ...jeu] },
       { k: "essentiel", nom: "Essentiel", mois: o.essentiel_mois?.[1], an: o.essentiel_an?.[1], pour: "Pour épargner et investir sereinement", reco: true,
-        plus: "Tout Découverte, plus :",
-        points: ["Affichage détaillé du budget : enveloppes, profil réglable", "Cercles illimités et encouragements",
-                 "Simulateur : la répartition de votre profil", "Ce qui fait la note de chaque titre", "Performance complète et export",
-                 `Bim Bim : ${n(e.questions)} questions par mois`] },
+        titres: titresSuivis(e.titres === undefined ? 5 : e.titres), plus: "Tout Découverte, plus :",
+        points: [["Budget et épargne", "budget détaillé par enveloppes, cercles illimités et encouragements, Mes 12 derniers mois"],
+                 ["Bourse", "ce qui fait la note de chaque titre, simulateur de répartition, performance complète et export"],
+                 ["Bim Bim Chat", `${n(e.questions)} questions par mois`]] },
       { k: "investisseur", nom: "Investisseur", mois: o.investisseur_mois?.[1], an: o.investisseur_an?.[1], pour: "Pour suivre plusieurs lignes en détail",
-        plus: "Tout Essentiel, plus :",
-        // A1 : seuls les services livrés sont annoncés (comparateurs, alertes et rapport mensuel viendront avec B2 à B4)
-        points: ["Analyses financières complètes et notations d'agences", "Simulateur avancé : comparer les profils, tester un montant",
-                 `Bim Bim : ${n(i.questions)} questions${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`] },
+        titres: titresSuivis(i.titres ?? null), plus: "Tout Essentiel, plus :",
+        points: [["Bourse", "analyses financières complètes, ratios et notations d'agences, simulateur avancé (comparer les profils, tester un montant)"],
+                 ["Dividendes", "calendrier des dividendes de vos titres : à enregistrer, à venir, reçus"],
+                 ["Bim Bim Chat", `${n(i.questions)} questions par mois${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`]] },
     ].filter((f) => f.k === "decouverte" || f.mois != null);
   }
   const libObjet = (k) => offres()[k]?.[0] || k;
@@ -151,7 +155,7 @@
           ${x.reco ? `<span class="ab-reco">Le plus choisi</span>` : ""}
           <span class="ab-f-ic">${SVG(ICO[x.k])}</span><b class="ab-nom">${x.nom}</b><span class="ab-prix">${x.mois ? `${F(x.mois)}<small> / mois</small>` : "Gratuit"}</span>
           ${x.an ? `<span class="small muted">ou ${F(x.an)} par an${x.mois && x.an < 12 * x.mois ? ` (${Math.round(12 - x.an / x.mois)} mois offerts)` : ""}</span>` : x.mois ? "" : `<span class="small muted">Pour toujours</span>`}
-          <p class="small">${x.pour}</p>${x.plus ? `<p class="small ab-plus"><b>${esc(x.plus)}</b></p>` : ""}<ul class="ab-points">${x.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+          <p class="small">${x.pour}</p><p class="ab-titres">${esc(x.titres)}</p>${x.plus ? `<p class="small ab-plus"><b>${esc(x.plus)}</b></p>` : ""}<ul class="ab-points">${x.points.map(([t, p]) => `<li><b>${esc(t)}</b> : ${esc(p)}</li>`).join("")}</ul>
           ${x.k === f && !a.essai ? `<span class="ab-actuel">✓ Votre formule</span>` : x.mois ? `<button type="button" class="btn${x.reco ? " primary" : ""}" data-abo="${x.k}">${x.k === f ? "Continuer après l'essai" : `Choisir ${x.nom}`}</button>` : ""}
         </div>`).join("")}</div>
       <h3>Les packs</h3>
