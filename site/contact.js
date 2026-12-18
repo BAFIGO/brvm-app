@@ -6,6 +6,30 @@
   const cfg = () => window.BRVM_CONFIG || {};
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const version = () => ((document.querySelector('script[src*="?v="]')?.getAttribute("src") || "").split("v=")[1] || "");
+  // C25 : indicatif pays obligatoire avant le numéro WhatsApp. Les 8 pays de l'UEMOA en tête (Sénégal par défaut),
+  // puis tous les autres pays (bibliothèque libphonenumber du dossier vendor/, chargée à la première ouverture).
+  const UEMOA = [["SN", "221"], ["CI", "225"], ["ML", "223"], ["BF", "226"], ["BJ", "229"], ["TG", "228"], ["NE", "227"], ["GW", "245"]];
+  const LIB_URL = (() => { try { return new URL("vendor/libphonenumber-min.js", document.currentScript?.src || location.href).href; } catch (e) { return ""; } })();
+  let lib = null;
+  const chargerLib = () => lib ??= new Promise((ok) => {
+    if (window.libphonenumber) return ok(window.libphonenumber);
+    if (!LIB_URL) return ok(null);
+    const sc = document.createElement("script"); sc.src = LIB_URL;
+    sc.onload = () => ok(window.libphonenumber || null); sc.onerror = () => ok(null);
+    document.head.appendChild(sc);
+  });
+  let noms = null;
+  const nomPays = (iso) => { try { noms ??= new Intl.DisplayNames(["fr"], { type: "region" }); return noms.of(iso) || iso; } catch (e) { return iso; } };
+  const drapeau = (iso) => String.fromCodePoint(...[...iso].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+  const optPays = ([iso, ind]) => `<option value="${esc(ind)}" data-iso="${esc(iso)}">${drapeau(iso)} +${esc(ind)} ${esc(nomPays(iso))}</option>`;
+  async function completerPays(sel) {
+    const l = await chargerLib(); if (!l || sel.dataset.complet) return;
+    let autres = [];
+    try { autres = l.getCountries().filter((c) => !UEMOA.some(([u]) => u === c)).map((c) => [c, String(l.getCountryCallingCode(c))]); } catch (e) { return; }
+    autres.sort((a, b) => nomPays(a[0]).localeCompare(nomPays(b[0]), "fr"));
+    sel.insertAdjacentHTML("beforeend", `<optgroup label="Autres pays">${autres.map(optPays).join("")}</optgroup>`);
+    sel.dataset.complet = "1";
+  }
   // jeton de l'utilisateur connecté, s'il y en a un (le message est alors rattaché à son compte)
   function jeton() {
     try {
@@ -35,12 +59,20 @@
   const SUJETS = { contact: ["Une question", "Mon abonnement", "Un problème", "Un partenariat", "Autre"], idee: ["Budget", "Épargne", "Bourse", "Bim Bim", "Autre"] };
   let dlg = null;
   function ouvrir(type = "contact", o = {}) {
+    if (dlg && !dlg.querySelector("textarea")) { dlg.remove(); dlg = null; }   // écran « Merci » encore en place : formulaire neuf
     if (!dlg) {
       document.body.insertAdjacentHTML("beforeend", `<dialog id="dlg-contact" class="ct-dlg" aria-labelledby="ct-t"><form class="ct-f" novalidate>
         <h2 id="ct-t"></h2><p class="ct-intro"></p>
         <label class="ct-sujet">Sujet<select name="sujet"></select></label>
         <div class="ct-id"><label>Votre nom <small>(facultatif)</small><input name="nom" maxlength="80" autocomplete="name"></label>
-          <label>E-mail ou numéro WhatsApp<input name="coordonnee" maxlength="120" autocomplete="email" placeholder="pour vous répondre"></label></div>
+          <fieldset class="ct-rep"><legend>Pour vous répondre</legend>
+            <div class="ct-mode" role="radiogroup" aria-label="Pour vous répondre">
+              <label><input type="radio" name="mode" value="wa" checked><span>WhatsApp</span></label>
+              <label><input type="radio" name="mode" value="mail"><span>E-mail</span></label></div>
+            <div class="ct-wa-l"><label class="ct-ind">Indicatif<select name="indicatif"><optgroup label="Zone UEMOA">${UEMOA.map(optPays).join("")}</optgroup></select></label>
+              <label class="ct-num">Numéro WhatsApp<input name="numero" type="tel" inputmode="tel" maxlength="20" autocomplete="tel-national" placeholder="77 123 45 67"></label></div>
+            <label class="ct-mail" hidden>Adresse e-mail<input name="email" type="email" maxlength="120" autocomplete="email" placeholder="nom@exemple.com"></label>
+          </fieldset></div>
         <label>Votre message<textarea name="message" rows="5" maxlength="3000" required></textarea></label>
         <input name="site" tabindex="-1" autocomplete="off" aria-hidden="true" class="ct-piege">
         <p class="ct-msg" role="alert"></p>
@@ -49,21 +81,41 @@
       </form></dialog>`);
       dlg = document.getElementById("dlg-contact");
       dlg.querySelector(".ct-annuler").addEventListener("click", () => dlg.close());
+      const fm = dlg.querySelector("form");
+      fm.addEventListener("change", (ev) => { if (ev.target.name === "mode") {
+        const wa = fm.mode.value === "wa"; fm.querySelector(".ct-wa-l").hidden = !wa; fm.querySelector(".ct-mail").hidden = wa; } });
+      completerPays(fm.indicatif);
       dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
       dlg.querySelector("form").addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const f = ev.currentTarget, b = f.querySelector(".ct-ok"), msg = f.querySelector(".ct-msg");
         msg.textContent = "";
         if (f.message.value.trim().length < 2) { msg.textContent = "Écrivez votre message."; f.message.focus(); return; }
-        if (dlg.dataset.type === "contact" && !jeton() && !f.coordonnee.value.trim()) { msg.textContent = "Indiquez un e-mail ou un numéro WhatsApp pour que nous puissions vous répondre."; f.coordonnee.focus(); return; }
+        // coordonnée : numéro WhatsApp avec son indicatif (8 à 10 chiffres sans l'indicatif), ou adresse e-mail
+        let coordonnee = "";
+        if (!f.querySelector(".ct-id").hidden) {
+          if (f.mode.value === "wa") {
+            const num = f.numero.value.replace(/[\s().-]/g, "");
+            if (num && !/^[0-9]{8,10}$/.test(num)) { msg.textContent = "Vérifiez le numéro : 8 à 10 chiffres sans l'indicatif."; f.numero.focus(); return; }
+            if (num) coordonnee = `+${f.indicatif.value} ${num}`;
+          } else {
+            const em = f.email.value.trim();
+            if (em && !/^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(em)) { msg.textContent = "Vérifiez l'adresse e-mail."; f.email.focus(); return; }
+            coordonnee = em;
+          }
+        }
+        if (dlg.dataset.type === "contact" && !jeton() && !coordonnee) {
+          msg.textContent = f.mode.value === "wa" ? "Indiquez votre numéro WhatsApp pour que nous puissions vous répondre." : "Indiquez votre adresse e-mail pour que nous puissions vous répondre.";
+          (f.mode.value === "wa" ? f.numero : f.email).focus(); return; }
         b.disabled = true;
         try {
           await envoyer({ type: dlg.dataset.type, sujet: f.sujet.value, theme: dlg.dataset.type === "idee" ? f.sujet.value : null, nom: f.nom.value.trim(),
-                          coordonnee: f.coordonnee.value.trim(), message: f.message.value.trim(), site: f.site.value,
+                          coordonnee, message: f.message.value.trim(), site: f.site.value,
                           ecran: dlg.dataset.ecran || location.hash.slice(1) || "accueil", depuis: dlg.dataset.depuis });
           f.innerHTML = `<h2>Merci, c'est reçu.</h2><p>${dlg.dataset.type === "contact" ? "Nous vous répondons sous 48 h." : "Votre message aide à améliorer Bafi Finance."}</p>
             <div class="ct-b"><button type="button" class="ct-ok" onclick="this.closest('dialog').close()">Fermer</button></div>`;
-          setTimeout(() => { dlg?.remove(); dlg = null; }, 300000);
+          // pas de minuterie ici : la fenêtre est retirée à sa fermeture (écouteur « close »). Une minuterie retirait,
+          // 5 minutes après le 1er envoi, la fenêtre suivante en cours de saisie, sans aucun message (CT-BAF-007 / ANO-003).
         } catch (e) { msg.textContent = e.message; b.disabled = false; }
       });
       dlg.addEventListener("close", () => { if (!dlg?.querySelector("textarea")) { dlg?.remove(); dlg = null; } });

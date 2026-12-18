@@ -201,7 +201,7 @@
   }
   const APPR = { Bon: "buy", Moyen: "warn", Faible: "sell" };
   const appr = (a) => (a ? `<span class="chip ${APPR[a] || ""}">${esc(a)}</span>` : "");
-  function analyse(a) {
+  function analyse(a, r = {}) {
     if (!a) return `<p class="small muted">Analyse financière indisponible (états financiers non publiés ou illisibles).</p>`;
     const m = (v) => (ok(v) ? nf0.format(Math.round(v)) : "–");
     const pc = (v) => (ok(v) ? nf1.format(v * 100) + " %" : "–");
@@ -222,6 +222,13 @@
       if (a.familles?.length) h += `<ul class="fam-pastilles" aria-label="Ce qui fait la note">${a.familles.map((f) =>
         `<li class="fp-${/bon/i.test(f.appreciation || "") ? "bon" : /faible/i.test(f.appreciation || "") ? "faible" : "moyen"}">${esc(f.nom)}</li>`).join("")}</ul>
         <p class="small muted fp-legende"><span class="fp-bon">bon</span> <span class="fp-moyen">moyen</span> <span class="fp-faible">faible</span></p>`;
+      // A3 : un ratio en clair (rendement du dividende), les autres masqués, et la proposition Investisseur
+      if (ok(r.rendement_div) && monteeOk("fiche")) {
+        const noms = (a.ratios || []).map((x) => x.libelle).filter((x) => x && !/dividende/i.test(x)).slice(0, 3);
+        const cad = `<svg class="mt-cad" viewBox="0 0 24 24" role="img" aria-label="Verrouillé"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+        return h + carteMontee("fiche", null, "verrou2") + `<ul class="mt-ratios" aria-label="Ratios"><li><span>Rendement du dividende</span><b>${P(r.rendement_div, false)}</b></li>
+          ${(noms.length ? noms : ["PER", "Marge nette", "Endettement"]).map((n) => `<li class="mt-masque"><span>${esc(n)}</span><span><i aria-hidden="true"></i>${cad}</span></li>`).join("")}</ul></div>`;
+      }
       return h + verrou(2, "Le verdict détaillé, les niveaux de prix, les chiffres clés et les ratios") + `</div>`;
     }
     if (a.verdict) h += `<p class="small">${esc(a.verdict)}</p>`;
@@ -256,9 +263,15 @@
 
   // Message de confirmation : texte, détail facultatif et boutons d'action (« Annuler », « Voir »).
   // Avec des boutons, il reste 8 s, et ne disparaît pas tant que le doigt ou le clavier est dessus.
+  // Le message passe au premier plan même quand une fenêtre (dialog modale) est ouverte : il est placé dans la
+  // fenêtre active (hors d'elle tout est inerte) et affiché en « popover » (couche supérieure, au-dessus du fond grisé).
+  // Sans cela, les messages de contrôle restaient cachés derrière la fenêtre (cahier CT-BAF-01 : CT-BAF-027, CT-BAF-030).
   function toast(msg, o = {}) {
-    const t = $("#toast"), actions = o.actions || [];
-    const cacher = () => { clearTimeout(toast.t); t.hidden = true; };
+    const t = (toast.el ??= $("#toast")), actions = o.actions || [];
+    const pop = typeof t.showPopover === "function";
+    if (pop && !t.hasAttribute("popover")) t.setAttribute("popover", "manual");
+    const ouvert = () => { try { return pop && t.matches(":popover-open"); } catch (e) { return false; } };
+    const cacher = () => { clearTimeout(toast.t); t.hidden = true; if (ouvert()) t.hidePopover(); if (t.parentNode !== document.body) document.body.appendChild(t); };
     const lancer = () => { clearTimeout(toast.t); toast.t = setTimeout(cacher, o.duree || (actions.length ? 8000 : 4000)); };
     t.innerHTML = `<div class="toast-txt"><b>${esc(msg)}</b>${o.detail ? `<span>${esc(o.detail)}</span>` : ""}</div>`
       + (actions.length ? `<div class="toast-act">${actions.map((a, i) => `<button type="button" class="btn link" data-i="${i}">${esc(a.label)}</button>`).join("")}</div>` : "");
@@ -266,7 +279,11 @@
     actions.forEach((a, i) => t.querySelector(`[data-i="${i}"]`).addEventListener("click", () => { cacher(); a.fn(); }));
     t.onpointerenter = t.onfocusin = () => clearTimeout(toast.t);
     t.onpointerleave = t.onfocusout = lancer;
+    const modale = [...document.querySelectorAll("dialog[open]")].reverse().find((d) => { try { return d.matches(":modal"); } catch (e) { return false; } });
+    if (ouvert()) t.hidePopover();                               // réaffiché ensuite : il repasse au-dessus de la dernière fenêtre
+    if (t.parentNode !== (modale || document.body)) (modale || document.body).appendChild(t);
     t.hidden = false;
+    if (pop) { try { t.showPopover(); } catch (e) { /* navigateur ancien : affichage simple */ } }
     lancer();
   }
   // Bouton « occupé » pendant l'envoi : il ne réagit plus (pas de double enregistrement) et le dit.
@@ -329,6 +346,8 @@
         .order("date").order("id"))),
       fractionnements: async () => { const { data, error } = await sb.from("fractionnements").select("ticker,date,facteur"); if (error) throw error; return data || []; },
       addOperation: async (op) => r(await sb.from("operations").insert(op)),
+      // B1 : dividendes publiés par le moteur ; lisibles seulement en formule Investisseur (RLS de dividendes_titres)
+      dividendes: async () => r(await sb.from("dividendes_titres").select("code,ex_date,paiement,montant").order("ex_date")),
       // Import d'un document de la SGI : plusieurs opérations en une seule écriture (tout ou rien)
       addOperations: async (ops) => (r(await sb.from("operations").insert(ops).select("id")) || []).map((x) => x.id),
       lireDocument: async (type, donnees) => {
@@ -573,6 +592,11 @@
         .map(([gestionnaire, distributeurs], i) => ({ gestionnaire, distributeurs, sgo_directe: true, confirme: false, pays: ["CI", "SN", "CI", "BF", "CI", "TG"][i] })),
       titresPays: async () => [],
       operations: async () => (await load()).operations.slice(),
+      dividendes: async () => {                    // démo : un dividende détaché non noté et deux annoncés sur les titres détenus
+        const L = replay(S.ops).positions.filter((p) => p.quantite > 0 && /^[A-Z]{4}$/.test(p.code)).slice(0, 3), j = (n) => addDays(today(), n);
+        return L.map((p, k) => k === 0 ? { code: p.code, ex_date: j(-40), paiement: j(-33), montant: 650 }
+          : { code: p.code, ex_date: j(20 + 15 * k), paiement: j(27 + 15 * k), montant: 300 + 120 * k });
+      },
       addOperation: async (op) => {
         const d = await load();
         d.operations.push({ ...op, id: nextId++ });
@@ -1040,13 +1064,14 @@
     (m, s, u) => `Belle régularité ! ${pluriel(s, u)} sans interruption.`,
   ];
   // Après une action d'épargne : grande félicitation si une étape est franchie, sinon petite victoire
-  function feter(montant) {
+  function feter(montant, dejaTenue = false) {
     const e = epargne();
     const nouveaux = trophees(e).filter((t) => t.ok && !S.fetes.has(t.id)).sort((a, b) => b.rang - a.rang);
     if (nouveaux.length) { nouveaux.forEach((t) => S.fetes.add(t.id)); garderFetes(); bravo(nouveaux); return; }
     if (montant) {
       const s = Math.max(1, e?.serie || 1), u = e?.unite || "jour";
-      toast(MSG_JOUR[s % MSG_JOUR.length](montant, s, u));
+      if (dejaTenue) toast("C'est noté : votre série continue.", { detail: `${F(montant)} de plus mis de côté.` });   // CT-BAF-051
+      else toast(MSG_JOUR[s % MSG_JOUR.length](montant, s, u));
       const fab = $("#fab-coffre");
       fab.classList.remove("fab-ok"); void fab.offsetWidth; fab.classList.add("fab-ok");
       setTimeout(() => fab.classList.remove("fab-ok"), 1600);
@@ -1280,7 +1305,8 @@
       const nV = ordres.filter((o) => o.sens === "VENTE").length, nA = ordres.length - nV;
       const resume = !ordres.length ? "Rien à faire pour l'instant"
         : [nA ? `${nA} achat${nA > 1 ? "s" : ""}` : "", nV ? `${nV} vente${nV > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et ") + (SIM() ? " simulés" : " proposés") + " ce soir";
-      h += `<details class="card ordres ordres-pli sim-zone"${S.ui.ordresOuverts ? " open" : ""}><summary><span class="op-t"><span class="sim-pastille">Simulation</span> ${SIM() ? "Ajustements simulés" : "Ordres proposés"}</span>
+      // C23 (CT-BAF-091) : la proposition du soir est dépliée d'office quand elle contient des ordres ; l'utilisateur peut la replier
+      h += `<details class="card ordres ordres-pli sim-zone"${(S.ui.ordresOuverts ?? ordres.length > 0) ? " open" : ""}><summary><span class="op-t"><span class="sim-pastille">Simulation</span> ${SIM() ? "Ajustements simulés" : "Ordres proposés"}</span>
         <span class="op-r">${resume}</span></summary>`;
       if (!ordres.length) {
         h += investi < 0.5 && L.cash > MIN_LINE
@@ -1802,6 +1828,11 @@
         ${epargne()?.solde > 0 ? `<p class="small chemin-coffre">En plus, <b>${F(epargne().solde)}</b> attendent dans votre coffre (pas encore envoyés). <a href="#portefeuille" data-pfo-lien="epargne">Mon coffre</a></p>` : ""}
         <button class="btn small" id="gain-aide">Comprendre mon gain</button>
       </div>`;
+    // B1 : calendrier des dividendes (Investisseur) ; les autres formules voient ce qu'elles gagneraient
+    if (S.ops.some((o) => o.type === "ACHAT")) h += acces(2)
+      ? `<button type="button" class="card div-carte" data-dividendes><span class="dc-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+          <span class="dc-t"><b>Mes dividendes</b><span>À enregistrer, à venir et reçus cette année</span></span><span aria-hidden="true">›</span></button>`
+      : `<div class="card div-carte-v"><h2>Mes dividendes</h2>${verrou(2, "Le calendrier de vos dividendes : à recevoir, à venir et reçus")}</div>`;
     // Ajouter une opération : l'import d'un avis ou d'un relevé est l'action principale, la saisie l'alternative
     h += `<div class="card ajout-op" aria-labelledby="h-ajout"><h2 id="h-ajout">Ajouter une opération</h2>
         <button type="button" class="ajout-import af-import" data-import=""><span class="ai-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14h6M9 17h4"/></svg></span>
@@ -2292,7 +2323,7 @@
         // Investisseur : + niveaux de prix, signal technique détaillé, verdict, alertes, chiffres clés et ratios.
         const essentiel = `<p class="small">Dividende ${P(r.rendement_div, false)}${ok(r.per) ? ` · PER ${nf1.format(r.per)}` : ""}</p>`;
         det = !acces(1) ? verrou(1, "Le pourquoi de la note : croissance, rentabilité, solidité, dividende")
-          : !acces(2) ? essentiel + analyse(r.analyse)
+          : !acces(2) ? essentiel + analyse(r.analyse, r)
           : `<p>Prix repère ${F(r.limite_achat)} · plancher ${F(r.stop)} · dividende ${P(r.rendement_div, false)}`
             + (ok(r.per) ? ` · PER ${nf1.format(r.per)}` : "") + `</p>`
             + (r.raisons ? `<p class="small muted">Signal du jour : ${esc(r.raisons)}</p>` : "") + analyse(r.analyse);
@@ -3006,11 +3037,11 @@
         <p class="msg" role="status" aria-live="polite"></p><div class="actions"><button class="btn primary" type="submit">Enregistrer mes coordonnées</button></div></form>` : ""}
       ${S.univ && (DEMO || "mes_sgi" in p) ? formUnivers(p) : ""}
 
-      ${DEMO && S.coffre ? `<div class="card"><h2>Essayer les félicitations</h2><p class="small muted">Démonstration uniquement.</p>
+      ${S.coffre ? `<div class="card"><h2>Essayer les félicitations</h2><p class="small muted">${DEMO ? "Démonstration uniquement." : "Aperçu uniquement : rien n'est enregistré."}</p>
         <div class="actions" style="justify-content:flex-start">
           <button class="btn small" data-essai="jour">Petite victoire</button><button class="btn small" data-essai="serie">Série de 7 jours</button>
           <button class="btn small" data-essai="objectif">Objectif atteint</button><button class="btn small" data-essai="seuil">Prêt à investir</button>
-          <button class="btn small" data-essai="perdue">Série perdue</button></div></div>` : ""}
+          ${DEMO ? `<button class="btn small" data-essai="perdue">Série perdue</button>` : ""}</div></div>` : ""}
       <div class="card ct-carte"><h2>Nous contacter</h2>
         <p class="small muted">Une question, un souci, une idée : l'équipe Bafi Finance lit chaque message.</p>
         <div class="ct-carte-b"><button type="button" class="btn" data-contact="contact">Nous écrire</button>
@@ -3090,11 +3121,13 @@
     $("#voir-cgu", v)?.addEventListener("click", () => showCgu(S.docs.cgu, false));
     v.querySelectorAll("[data-essai]").forEach((b) => b.addEventListener("click", () => {
       const tr = trophees(epargne()), e = b.dataset.essai;
-      if (e === "jour") { location.hash = "portefeuille"; setTimeout(() => feter(5000), 300); }
+      // Hors démonstration, l'aperçu ne touche pas aux étapes déjà fêtées (feter les enregistrerait dans le profil)
+      if (e === "jour") { location.hash = "portefeuille"; setTimeout(() => (DEMO ? feter(5000) : toast(MSG_JOUR[1](5000, 7, "jour"))), 300); }
       else if (e === "perdue") { S.demoPerdue = true; location.hash = "portefeuille"; setTimeout(() => (S.demoPerdue = false), 800); }
       else bravo([{ serie: { titre: "7 jours d'affilée", marque: "7", metal: "argent", msg: "Petit à petit, l'oiseau fait son nid : 7 jours sans interruption. Continuez sur cette lancée !", ok: true },
         objectif: { titre: "Objectif atteint", marque: "100%", metal: "platine", msg: "Vous avez mis de côté 500 000 F : objectif atteint. Bravo pour votre discipline !", ok: true },
-        seuil: tr.find((t) => t.id === "seuil") }[e]].map((t) => ({ ...t, ok: true })));
+        seuil: tr.find((t) => t.id === "seuil") || { id: "seuil", titre: "Prêt à investir", marque: "↑", metal: "saphir", action: "transfert",
+          msg: "Votre épargne peut maintenant travailler en bourse. Envoyez-la à votre SGI." } }[e]].map((t) => ({ ...t, ok: true, ...(DEMO ? {} : { action: null }) })));
     }));
     f.querySelectorAll('[name="budget_mode"]').forEach((r) => r.addEventListener("change", () => ($("#pr-budget-w", v).hidden = f.budget_mode.value === "auto")));
     const fp = $("#f-plan", v);
@@ -3373,9 +3406,10 @@
     $(".op-plus", fop).open = false;
     fop.querySelectorAll('[data-for="qp"]').forEach((e) => (e.hidden = !["ACHAT", "VENTE"].includes(opType()) || !fop.ticker.value));
     infoTitre(!pre.prix);
+    monteeTitres();
     dlg.showModal();
   }
-  fop.querySelectorAll('[name="type"]').forEach((r) => r.addEventListener("change", () => { fop.ticker.value = ""; fop.quantite.value = ""; fop.prix.value = ""; syncOpForm(); }));
+  fop.querySelectorAll('[name="type"]').forEach((r) => r.addEventListener("change", () => { fop.ticker.value = ""; fop.quantite.value = ""; fop.prix.value = ""; syncOpForm(); monteeTitres(); }));
   fop.querySelectorAll('[name="cat"]').forEach((r) => r.addEventListener("change", () => { S.ui.opCat = opCat(); $("#op-q").value = ""; remplirTitres(null); }));
   $("#op-q").addEventListener("input", () => remplirTitres(fop.ticker.value || null));
   fop.ticker.addEventListener("change", () => {
@@ -3383,7 +3417,20 @@
     const trade = ["ACHAT", "VENTE"].includes(opType());
     fop.querySelectorAll('[data-for="qp"]').forEach((e) => (e.hidden = !trade || !fop.ticker.value));
     infoTitre(true);
+    monteeTitres();
   });
+  // A3 : achat d'un titre de plus que la formule n'en permet (3e en Découverte, 6e en Essentiel) ; le serveur refuse
+  // de toute façon l'achat (A2) : la carte explique et propose la formule au-dessus, au-dessus du formulaire.
+  function monteeTitres() {
+    $("#op-montee")?.remove();
+    const lim = S.abo?.quotas?.titres, f = S.abo?.formule, code = fop.ticker.value;
+    if (opType() !== "ACHAT" || !code || !(lim > 0) || !["decouverte", "essentiel"].includes(f)) return;
+    const detenus = replay(S.ops).positions.filter((p) => p.quantite > 1e-9).map((p) => p.code);
+    if (detenus.includes(code) || detenus.length < lim) return;
+    const cle = f === "decouverte" ? "titre3" : "titre6";
+    if (!monteeOk(cle)) return;
+    $("#dlg-op-title").insertAdjacentHTML("afterend", `<div id="op-montee">${carteMontee(cle, lim)}</div>`);
+  }
   fop.prix.addEventListener("input", () => { delete fop.dataset.prixAuto; total(); });
   fop.quantite.addEventListener("input", total);
   fop.frais.addEventListener("input", total);
@@ -3504,7 +3551,7 @@
     cfMode = mode;
     fcf.reset();
     fcf.date.value = today();
-    $(".msg", fcf).textContent = "";
+    delete $(".msg", fcf).dataset.solde; montrerMsgCoffre("");
     const verser = mode === "verser", m = +ep.plan?.montant || 0;
     $("#dlg-coffre-title").textContent = verser ? (window.BafiBudget?.mode?.() === "simple" ? "Je garde" : "J'ai épargné") : mode === "reprendre" ? "J'ai repris de mon épargne" : "J'ai envoyé à ma SGI";
     $("#dlg-coffre-sub").textContent = verser
@@ -3537,22 +3584,42 @@
     $("#cf-ok").textContent = verser ? "Mettre de côté" : mode === "reprendre" ? "Confirmer" : "Confirmer l'envoi";
     dcf.showModal();
   }
+  // Message de contrôle du coffre : sur téléphone, clavier ouvert, il tombait sous la barre de boutons (hors de vue)
+  // et le refus semblait muet (cahier CT-BAF-01 : CT-BAF-053 / ANO-021). Il est ramené au centre du panneau.
+  function montrerMsgCoffre(t) {
+    const m = $(".msg", fcf);
+    m.textContent = t;
+    fcf.montant.toggleAttribute("aria-invalid", !!t && m.dataset.solde === "1");
+    if (t) m.scrollIntoView({ block: "center", behavior: CALME ? "auto" : "smooth" });
+  }
+  // Envoi à la SGI ou reprise : le dépassement du solde est signalé dès la saisie, sans attendre « Confirmer »
+  fcf.montant.addEventListener("input", () => {
+    const ep = epargne(), m = $(".msg", fcf), v = Math.round(+fcf.montant.value || 0);
+    const trop = cfMode !== "verser" && ep && v > ep.solde;
+    if (trop) { m.dataset.solde = "1"; montrerMsgCoffre(msgSoldeCoffre(ep)); }
+    else if (m.dataset.solde === "1") { delete m.dataset.solde; montrerMsgCoffre(""); }
+  });
+  const msgSoldeCoffre = (ep) => cfMode === "reprendre" ? `Vous avez ${F(ep.solde)} mis de côté.`
+    : `Vous avez ${F(ep.solde)} mis de côté. Pour de l'argent venant d'ailleurs, utilisez « Opération chez ma SGI » → Argent versé à ma SGI.`;
   fcf.addEventListener("submit", async (ev) => {
     if (ev.submitter?.value !== "ok") return;
     ev.preventDefault();
     const ep = epargne(), montant = Math.round(+fcf.montant.value || 0), date = fcf.date.value || today();
-    const err = (t) => ($(".msg", fcf).textContent = t);
+    const err = (t) => montrerMsgCoffre(t);
     if (montant <= 0) return err("Indiquez un montant.");
     if (date > today()) return err("La date ne peut pas être dans le futur.");
     const fin = occupe($("#cf-ok"));
     let enregistre = false;
     try {
       if (cfMode === "verser") {
+        // période déjà tenue (2e versement du jour, ou de la semaine / du mois selon le rythme) : la série ne bouge pas
+        const ry = ep?.plan?.montant ? (ep.plan.rythme || "mensuel") : "quotidien";
+        const dejaTenue = (ep?.mv || []).some((m) => m.type === "VERSEMENT" && periode(m.date, ry) === periode(date, ry));
         await api.addMouvement({ date, type: "VERSEMENT", montant, source: fcf.source.value });
         enregistre = true;
-        S.feteMontant = montant;
+        S.feteMontant = montant; S.feteDeja = dejaTenue;
       } else if (cfMode === "reprendre") {
-        if (montant > ep.solde) return err(`Vous avez ${F(ep.solde)} mis de côté.`);
+        if (montant > ep.solde) { $(".msg", fcf).dataset.solde = "1"; return err(msgSoldeCoffre(ep)); }
         const motif = fcf.querySelector("[name=motif]:checked")?.value || null;
         const pr = (window.BafiBudget?.projetsEnCours?.() || []).find((x) => "projet:" + x.id === motif);
         await api.addMouvement({ date, type: "RETRAIT", montant, note: pr ? "Pour mon projet : " + pr.nom : motif === "imprevu" ? "Pour un imprévu" : motif === "autre" ? "Autre usage" : null });
@@ -3560,7 +3627,7 @@
         if (pr && fcf.realise?.checked) { try { await window.BafiBudget?.realiserProjet?.(pr.id); } catch (e) { /* projet du profil : rien à retirer */ } }
         toast(`${F(montant)} repris de votre épargne.`, { detail: pr ? (fcf.realise?.checked ? `Bravo : « ${pr.nom} » est réalisé !` : `Pour « ${pr.nom} ».`) : motif === "imprevu" ? "Votre sécurité a joué son rôle." : "" });
       } else {
-        if (montant > ep.solde) return err(`Vous avez ${F(ep.solde)} mis de côté. Pour de l'argent venant d'ailleurs, utilisez « Opération chez ma SGI » → Argent versé à ma SGI.`);
+        if (montant > ep.solde) { $(".msg", fcf).dataset.solde = "1"; return err(msgSoldeCoffre(ep)); }
         await api.envoyerSgi(date, montant);                     // une seule transaction : épargne et journal ensemble
         enregistre = true;
         S.ops = await api.operations(S.user?.id);
@@ -3569,7 +3636,7 @@
       S.coffre = await api.coffre(S.user?.id);
       dcf.close();
       render();
-      feter(cfMode === "verser" ? S.feteMontant : 0);
+      feter(cfMode === "verser" ? S.feteMontant : 0, cfMode === "verser" && S.feteDeja);
       window.dispatchEvent(new CustomEvent("brvm:coffre", { detail: { mode: cfMode } }));
     } catch (e) {
       console.error("Coffre", e);
@@ -3743,6 +3810,44 @@
   // Encart « disponible avec … » : il dit ce que l'on gagnerait, et mène aux formules
   const verrou = (min, quoi) => `<div class="verrou"><span class="vr-ic" aria-hidden="true">🔒</span><span>${esc(quoi)} :
     disponible avec la formule <b>${min >= 2 ? "Investisseur" : "Essentiel"}</b>.</span><button type="button" class="btn link small" data-formules>Voir les formules</button></div>`;
+  // A3 – moments de montée (maquette validée le 15/12/2026) : une carte dans l'écran, jamais bloquante, refermable.
+  // Un seul message à la fois, au plus un par jour, aucun pendant l'essai ; fermé, le même ne revient pas avant 30 jours.
+  // « Dividende détaché » viendra avec le calendrier des dividendes (B1). Préférences propres à l'appareil (localStorage).
+  function prixFormule(f) {
+    const t = (S.tarifs?.tarifs || []).find((x) => x.objet === f + "_mois"), a = (S.tarifs?.tarifs || []).find((x) => x.objet === f + "_an");
+    const m = t?.prix ?? (f === "essentiel" ? 1000 : 3000), y = a?.prix ?? (f === "essentiel" ? 10000 : 30000);
+    return f === "essentiel" ? `${N(m)} F par mois · 14 jours offerts pour essayer` : `${N(m)} F par mois ou ${N(y)} F par an`;
+  }
+  const MONTEE = {
+    titre3: (lim) => ["essentiel", `Vous suivez déjà ${lim} titres`, "Avec Essentiel, suivez jusqu'à 5 titres et voyez ce qui fait la note de chacun."],
+    titre6: (lim) => ["investisseur", `Vous suivez ${lim} titres, le maximum d'Essentiel`, "Avec Investisseur, suivez autant de titres que vous voulez, avec les analyses financières complètes."],
+    fiche: () => ["investisseur", "Tous les ratios de ce titre", "Avec Investisseur, voyez tous les ratios, le verdict détaillé et les niveaux de prix de chaque titre."],
+  };
+  function monteeOk(cle) {
+    if (!S.abo || S.abo.essai) return false;
+    try {
+      if (Date.now() - (+localStorage.getItem("bafi-montee-ferme-" + cle) || 0) < 30 * 864e5) return false;
+      const j = JSON.parse(localStorage.getItem("bafi-montee-jour") || "null");
+      if (j && j.jour === today() && j.cle !== cle) return false;
+      localStorage.setItem("bafi-montee-jour", JSON.stringify({ jour: today(), cle }));
+    } catch (e) { /* navigation privée : le message s'affiche, sans mémoire */ }
+    return true;
+  }
+  function carteMontee(cle, arg, apres = "") {
+    const [f, titre, texte] = MONTEE[cle](arg);
+    return `<section class="montee" data-montee="${cle}" data-apres="${esc(apres)}" aria-label="Proposition de formule">
+      <button type="button" class="mt-x" data-montee-fermer="${cle}" aria-label="Fermer ce message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <span class="mt-f">Formule ${esc(NOM_FORMULE[f])}</span><h3>${esc(titre)}</h3><p>${esc(texte)}</p><p class="small muted">${esc(prixFormule(f))}</p>
+      <div class="mt-b"><button type="button" class="btn primary" data-formules>Voir les formules</button><button type="button" class="btn link" data-montee-fermer="${cle}">Plus tard</button></div></section>`;
+  }
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest?.("[data-montee-fermer]"); if (!b) return;
+    const cle = b.dataset.monteeFermer;
+    try { localStorage.setItem("bafi-montee-ferme-" + cle, String(Date.now())); } catch (e) { /* rien */ }
+    document.querySelectorAll(`.montee[data-montee="${cle}"]`).forEach((sec) => {      // toutes les copies (une par fiche)
+      sec.insertAdjacentHTML("afterend", sec.dataset.apres === "verrou2" ? verrou(2, "Le verdict détaillé, les niveaux de prix, les chiffres clés et les ratios") : "");
+      sec.remove(); });
+  });
 
   function voirFormules() {
     try { sessionStorage.setItem("brvm-rubrique", "abo"); } catch (e) { /* rien */ }
@@ -3750,6 +3855,77 @@
     if (location.hash === "#profil") window.dispatchEvent(new Event("brvm:maj")); else location.hash = "profil";
     setTimeout(() => { const d = $('#v-profil details[data-rub="abo"]'); if (d) { d.open = true; d.scrollIntoView({ block: "start", behavior: "smooth" }); } }, 400);
   }
+  // ---------------------------------------------------------------- B1 : calendrier des dividendes (maquette validée le 15/12/2026)
+  // Même règle que le moteur (portfolio.dividend_issues) : un dividende détaché pendant que l'on détenait le titre, sans
+  // DIVIDENDE noté entre 30 jours avant le détachement et 150 jours après le paiement, est « à enregistrer ».
+  // Montants nets publiés par la BRVM, par action réelle (les quantités du journal sont ramenées à la date de détachement).
+  function qteAu(code, date) {
+    const apres = (S.fract || []).filter((x) => x.ticker === code && String(x.date) > String(date)).reduce((a, x) => a * +x.facteur, 1);
+    const q = S.ops.filter((o) => o.ticker === code && String(o.date) < String(date) && (o.type === "ACHAT" || o.type === "VENTE"))
+      .reduce((a, o) => a + (o.type === "ACHAT" ? 1 : -1) * (+o.quantite || 0), 0);
+    return Math.max(0, Math.round((q / apres) * 1e6) / 1e6);
+  }
+  function calendrierDividendes(divs) {
+    const auj = today(), debut = S.ops.reduce((m, o) => (!m || o.date < m ? o.date : m), null), an = auj.slice(0, 4);
+    const aEnr = [], aVenir = [];
+    for (const d of divs || []) {
+      const pay = d.paiement || addDays(d.ex_date, 5), q = qteAu(d.code, d.ex_date);
+      if (d.ex_date > auj) { const qn = qteAu(d.code, addDays(auj, 1)); if (qn > 0) aVenir.push({ ...d, q: qn, total: Math.round(qn * d.montant) }); continue; }
+      if (pay > auj || !debut || d.ex_date <= debut || q <= 0) continue;
+      const deja = S.ops.some((o) => o.type === "DIVIDENDE" && o.ticker === d.code && o.date >= addDays(d.ex_date, -30) && o.date <= addDays(pay, 150));
+      if (!deja) aEnr.push({ ...d, paiement: pay, q, total: Math.round(q * d.montant) });
+    }
+    const recus = S.ops.filter((o) => o.type === "DIVIDENDE" && String(o.date).startsWith(an) && +o.montant > 0).sort((a, b) => (a.date < b.date ? 1 : -1));
+    return { aEnr, aVenir, recus, an, totalRecus: recus.reduce((a, o) => a + (+o.montant || 0), 0), totalVenir: aVenir.reduce((a, x) => a + x.total, 0) };
+  }
+  async function ouvrirDividendes() {
+    let d = $("#dlg-div");
+    if (!d) {
+      document.body.insertAdjacentHTML("beforeend", `<dialog id="dlg-div" class="div-dlg" aria-labelledby="div-t"><div class="div-c">
+        <div class="div-h"><h2 id="div-t">Mes dividendes</h2><button type="button" class="btn small" data-div-fermer>Fermer</button></div><div class="div-corps" aria-live="polite"></div></div></dialog>`);
+      d = $("#dlg-div");
+      d.addEventListener("click", async (ev) => {
+        const b = ev.target.closest("button"); if (!b) return;
+        if (b.hasAttribute("data-div-fermer")) return d.close();
+        if (b.dataset.divEnr) { const x = JSON.parse(b.dataset.divEnr); d.close(); return openOp({ type: "DIVIDENDE", ticker: x.code, montant: x.total }); }
+        if (b.dataset.divNon) {
+          const x = JSON.parse(b.dataset.divNon);
+          if (!confirm(`Noter que vous n'avez pas reçu le dividende ${x.code} détaché le ${D(x.ex_date)} ? Il ne sera plus proposé.`)) return;
+          b.disabled = true;
+          try { await api.addOperation({ date: x.paiement, type: "DIVIDENDE", ticker: x.code, quantite: null, prix: null, frais: null, montant: 0, note: `non reçu ex ${x.ex_date}` });
+                S.ops = await api.operations(S.user?.id); render(); toast("C'est noté : ce dividende n'est plus proposé."); remplir(); }
+          catch (e) { b.disabled = false; toast("Impossible : " + (e.message || e)); }
+        }
+      });
+    }
+    const corps = $(".div-corps", d);
+    const remplir = () => {
+      const c = calendrierDividendes(S.divs), nom = (code) => `${esc(code)}${S.names.get(code) ? ` · ${esc(S.names.get(code))}` : ""}`;
+      const mois = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { month: "short" });
+      corps.innerHTML = `<div class="div-resume"><div><span>Reçus en ${c.an}</span><b class="num">${F(c.totalRecus)}</b></div><div><span>Annoncés à venir</span><b class="num">${F(c.totalVenir)}</b></div></div>
+        ${c.aEnr.map((x) => `<section class="card div-enr"><h3>À enregistrer</h3><p class="small muted">Détaché pendant que vous déteniez le titre, mais absent de votre journal : votre trésorerie est sous-estimée.</p>
+          <div class="div-l"><b>${nom(x.code)}</b><b class="num">${F(x.total)}</b></div>
+          <p class="small muted">${N(x.q)} titres × ${F(x.montant)} net · détaché le ${D(x.ex_date)}, payé le ${D(x.paiement)}</p>
+          <div class="div-b"><button type="button" class="btn primary" data-div-enr='${esc(JSON.stringify({ code: x.code, total: x.total }))}'>Enregistrer</button>
+            <button type="button" class="btn" data-div-non='${esc(JSON.stringify({ code: x.code, ex_date: x.ex_date, paiement: x.paiement }))}'>Je ne l'ai pas reçu</button></div></section>`).join("")}
+        <section class="card"><h3>À venir</h3>${c.aVenir.length ? `<ul class="div-venir">${c.aVenir.map((x) => `<li><span class="div-date"><b>${x.ex_date.slice(8)}</b>${mois(x.ex_date)}</span>
+            <span class="div-m"><b>${nom(x.code)}</b><span class="small muted">${N(x.q)} titres × ${F(x.montant)} net${x.paiement ? ` · payé vers le ${D(x.paiement)}` : ""}</span></span><b class="num">${F(x.total)}</b></li>`).join("")}</ul>
+          <p class="small muted">Date de détachement : gardez vos titres jusqu'à la veille pour toucher le dividende. Seuls les dividendes annoncés par la BRVM sont listés.</p>`
+          : `<p class="small muted">Aucun dividende annoncé pour le moment sur les titres que vous détenez.</p>`}</section>
+        <section class="card"><h3>Reçus en ${c.an}</h3>${c.recus.length ? `<ul class="div-recus">${c.recus.map((o) => `<li><span>${esc(o.ticker || "")} · ${D(o.date)}</span><b class="num">${F(+o.montant)}</b></li>`).join("")}</ul>`
+          : `<p class="small muted">Aucun dividende noté cette année.</p>`}</section>
+        <p class="small muted">Montants nets publiés par la BRVM.</p>`;
+    };
+    if (!d.open) d.showModal();
+    if (S.divs === undefined) {
+      corps.innerHTML = `<p class="muted">Chargement…</p>`;
+      try { S.divs = (await api.dividendes()) || []; }
+      catch (e) { corps.innerHTML = `<p class="small muted">Le calendrier des dividendes n'est pas encore disponible.</p>`; return; }
+    }
+    remplir();
+  }
+  document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-dividendes]")) ouvrirDividendes(); });
+
   function exporterJournal() {
     const cols = ["date", "type", "ticker", "quantite", "prix", "frais", "montant", "note"];
     const cel = (v) => { const t = v == null ? "" : String(v); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };

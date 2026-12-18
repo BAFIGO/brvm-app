@@ -9,7 +9,7 @@
   const QS = new URLSearchParams(location.search);
   const DEMO = QS.has("demo");
   // Écran → permission requise (doit refléter la matrice de supabase/admin.sql ; la base revérifie tout)
-  const NEED = { tableau: "dashboard.read", utilisateurs: "users.read", abonnements: "abonnements.manage", avis: "avis.moderate", messages: "qualite.read",
+  const NEED = { tableau: "dashboard.read", utilisateurs: "users.read", abonnements: "abonnements.manage", avis: "avis.moderate", cercles: "avis.moderate", messages: "qualite.read",
     qualite: "qualite.read", donnees: "market.read", traitements: "batch.read", moteur: "engine.params", univers: "engine.params", communication: "comms.manage",
     conformite: "compliance.manage", habilitations: "roles.read", audit: "audit.read" };
   const TABS = Object.keys(NEED);
@@ -124,8 +124,9 @@
       definirFormule: (u, f, fin, motif) => rpc("admin_definir_formule", { p_user: u, p_formule: f, p_fin: fin, p_motif: motif }),
       crediter: (u, q, pg, motif) => rpc("admin_crediter", { p_user: u, p_questions: q, p_pages: pg, p_motif: motif }),
       modifierTarif: (objet, prix, actif) => rpc("admin_modifier_tarif", { p_objet: objet, p_prix: prix, p_actif: actif }),
-      modifierQuotas: (f, q) => rpc("admin_modifier_quotas", { p_formule: f, p_questions: q.questions, p_questions_debut: q.questions_debut,
-                                                                p_approfondies: q.approfondies, p_pages: q.pages }),
+      // p_titres (A2) seulement si la colonne existe : sans la migration 20261215051500, l'ancienne signature reste appelée
+      modifierQuotas: (f, q) => rpc("admin_modifier_quotas", Object.assign({ p_formule: f, p_questions: q.questions, p_questions_debut: q.questions_debut,
+                                                                p_approfondies: q.approfondies, p_pages: q.pages }, "titres" in q ? { p_titres: q.titres } : {})),
       modererAvis: (id, dec, motif) => rpc("admin_moderer_avis", { p_id: id, p_decision: dec, p_motif: motif || null }),
       utilisateurs: (q) => rpc("admin_utilisateurs", { p_recherche: q || null }),
       portefeuille: (u, motif) => rpc("admin_portefeuille", { p_user: u, p_motif: motif }),
@@ -198,8 +199,8 @@
     const TARIFS_DEMO = [["essentiel_mois", "Essentiel · 1 mois", 1000, 1], ["essentiel_3mois", "Essentiel · 3 mois", 2700, 3], ["essentiel_an", "Essentiel · 1 an", 10000, 12],
       ["investisseur_mois", "Investisseur · 1 mois", 3000, 1], ["investisseur_an", "Investisseur · 1 an", 30000, 12],
       ["pack_questions", "Pack Bim Bim · 50 questions", 500, 0], ["pack_pages", "Pack import · 20 pages", 500, 0]].map(([objet, libelle, prix, duree_mois]) => ({ objet, libelle, prix, duree_mois, actif: true }));
-    const QUOTAS_DEMO = [{ formule: "decouverte", questions: 10, questions_debut: 20, approfondies: 0, pages: 2 },
-      { formule: "essentiel", questions: 100, questions_debut: 0, approfondies: 0, pages: 15 }, { formule: "investisseur", questions: 300, questions_debut: 0, approfondies: 20, pages: 40 }];
+    const QUOTAS_DEMO = [{ formule: "decouverte", questions: 10, questions_debut: 20, approfondies: 0, pages: 2, titres: 2 },
+      { formule: "essentiel", questions: 100, questions_debut: 0, approfondies: 0, pages: 15, titres: 5 }, { formule: "investisseur", questions: 300, questions_debut: 0, approfondies: 20, pages: 40, titres: null }];
     const AV = [
       ["a1", "Awa D.", "Dakar", 5, "Enfin une application qui m'aide à épargner chaque mois sans me perdre dans les chiffres. Le coffre m'a donné une vraie discipline.", "publie", true, 12],
       ["a2", "Koffi A.", "Abidjan", 5, "Les explications sont claires, même pour un débutant. Je comprends enfin ce que je possède chez ma SGI.", "publie", false, 20],
@@ -224,6 +225,8 @@
       { cle: "poids_max_secteur", libelle: "Poids maximal d'un secteur (poche actions)", unite: "%", type: "taux", defaut: 0.4, min: 0.2, max: 1, aide: "Limite la concentration sectorielle des actions proposées." },
       { cle: "seuil_ordre_pct", libelle: "Ordre minimal (part du portefeuille)", unite: "%", type: "taux", defaut: 0.02, min: 0, max: 0.1, aide: "Les ajustements plus petits sont ignorés pour éviter des frais inutiles." },
       { cle: "titres_exclus", libelle: "Actions exclues des propositions", unite: "", type: "codes", defaut: [], aide: "Codes BRVM jamais proposés à l'achat (ex. données douteuses, opération sur titre en cours)." },
+      { cle: "seuil_chiffres_publics", libelle: "Seuil d'affichage de « La communauté en chiffres »", unite: "épargnants", type: "compte", defaut: 100, min: 1, max: 100000,
+        aide: "Nombre d'épargnants actifs (30 derniers jours) à partir duquel la vitrine affiche les chiffres de la communauté ; en dessous, elle affiche « La communauté Bafi Finance démarre… ». À partir de 100, les chiffres sont arrondis ; en dessous de 100 ils sont affichés exacts : réglage réservé au site de test, en production gardez au moins 100 pour qu'aucun montant individuel ne se devine. Effet immédiat sur la vitrine." },
       { cle: "mode_recommandation", libelle: "Mode des portefeuilles", unite: "", type: "choix", defaut: "proposition",
         options: [{ valeur: "proposition", libelle: "Proposition : l'application propose un portefeuille" }, { valeur: "simulation", libelle: "Simulation : l'utilisateur fixe ses règles, l'outil calcule" }],
         aide: "Bascule de prudence réglementaire. En simulation, l'application et l'e-mail du soir présentent un calcul fait à partir des réglages de l'utilisateur, jamais une recommandation. Effet immédiat dans l'application, au prochain traitement pour l'e-mail." }]
@@ -499,15 +502,16 @@
   const LIB_PROFIL = { prudent: "Prudent", equilibre: "Équilibré", dynamique: "Dynamique" };
   // Compteurs des choses à faire (pour le tableau de bord et les pastilles du menu)
   async function aTraiter() {
-    const r = { demandes: null, avis: null };
+    const r = { demandes: null, avis: null, cercles: null };
     if (S.can("abonnements.manage")) try { const a = await api.abonnements(); r.demandes = (a.demandes || []).length; r.repartition = a.repartition; } catch (e) { /* SQL non installé */ }
     if (S.can("avis.moderate")) try { const a = await api.avis("en_attente"); r.avis = a.stats?.en_attente ?? (a.avis || []).filter((x) => x.statut === "en_attente").length; } catch (e) { /* SQL non installé */ }
+    if (S.can("avis.moderate")) try { r.cercles = (await api.cerclesPublics()).filter((c) => c.signalements > 0 && !c.masque).length; } catch (e) { /* SQL non installé */ }
     return r;
   }
   function pastilles(r) {
     const mettre = (tab, n) => { const a = document.querySelector(`#nav [data-tab="${tab}"]`); if (!a) return;
       a.querySelector(".nav-n")?.remove(); if (n > 0) a.insertAdjacentHTML("beforeend", `<span class="nav-n" aria-label="${n} à traiter">${n}</span>`); };
-    mettre("abonnements", r.demandes || 0); mettre("avis", r.avis || 0);
+    mettre("abonnements", r.demandes || 0); mettre("avis", r.avis || 0); mettre("cercles", r.cercles || 0);
   }
 
   async function vTableau() {
@@ -623,6 +627,8 @@
     try { a = await api.abonnement(uid); } catch (e) { return toast("Fiche indisponible : " + msgErr(e)); }
     const q = a.quotas || {}, u = a.usage || {}, cr = a.credits || {};
     const finDefaut = a.fin && new Date(a.fin) > Date.now() ? a.fin.slice(0, 10) : new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10);
+    // Offrir des crédits sans toucher à la formule ne doit pas exiger une date de fin (essai qui se termine aujourd'hui, par exemple)
+    const changeFormule = (form) => form.formule.value !== a.formule || (form.formule.value !== "decouverte" && form.fin.value !== (a.fin || "").slice(0, 10));
     const r = await ask({ title: "Abonnement de " + a.email, ok: "Enregistrer les changements",
       body: `<div class="abo-fiche">
         <p>${puceFormule(a.formule, a.essai)} ${a.formule !== "decouverte" && a.fin ? `jusqu'au <b>${D(a.fin)}</b>` : "formule gratuite"}
@@ -646,19 +652,41 @@
           <label>Pages<input type="number" name="cp" min="0" max="500" value="0"></label></div>
         <p class="small muted">Découverte remet le compte en formule gratuite. Chaque changement est tracé dans le journal d'audit avec le motif.</p></div>`,
       validate: ({ form }) => {
-        if (form.formule.value !== "decouverte" && (!form.fin.value || new Date(form.fin.value) <= new Date())) return "Indiquez une date de fin future.";
-        if (+form.cq.value < 0 || +form.cp.value < 0) return "Les crédits ne peuvent pas être négatifs.";
-        return null;
+        if (changeFormule(form) && form.formule.value !== "decouverte" && (!form.fin.value || new Date(form.fin.value) <= new Date())) return "Indiquez une date de fin future.";
+        return erreurCredits(form.cq.value, form.cp.value, true);
       } });
     if (!r) return;
     const f = r.form, formule = f.formule.value, fin = f.fin.value ? f.fin.value + "T23:59:59Z" : null;
-    const change = formule !== a.formule || (formule !== "decouverte" && f.fin.value !== (a.fin || "").slice(0, 10));
+    const change = changeFormule(f);
     try {
       if (change) await api.definirFormule(uid, formule, formule === "decouverte" ? null : fin, r.motif);
       if (+f.cq.value > 0 || +f.cp.value > 0) await api.crediter(uid, +f.cq.value, +f.cp.value, r.motif);
       toast(change || +f.cq.value || +f.cp.value ? "Abonnement mis à jour." : "Aucun changement.");
       afficherAbonnes();
       if (location.hash === "#utilisateurs") vUtilisateurs();
+    } catch (e) { toast("Action refusée : " + msgErr(e)); }
+  }
+
+  // Crédits offerts (C6) : questions à Bim Bim et pages à importer, valables 3 mois, ajoutés à la réserve de l'utilisateur.
+  // Bornes identiques à celles de admin_crediter, qui revérifie tout côté serveur (permission, bornes, motif, journal d'audit).
+  function erreurCredits(q, p, zeroPermis) {
+    const nq = q === "" ? 0 : +q, np = p === "" ? 0 : +p;
+    if (!Number.isInteger(nq) || !Number.isInteger(np) || nq < 0 || np < 0) return "Indiquez des nombres entiers positifs.";
+    if (nq > 2000 || np > 500) return "Au plus 2 000 questions et 500 pages à la fois.";
+    if (!zeroPermis && nq + np === 0) return "Indiquez au moins une question ou une page.";
+    return null;
+  }
+  async function offrirCredits(u) {
+    const r = await ask({ title: "Offrir des crédits", ok: "Offrir",
+      body: `<p>Compte <b>${esc(u.email)}</b>. Les crédits s'ajoutent à sa réserve, sont valables 3 mois et apparaissent dans « Mon abonnement ».</p>
+        <div class="grid-role"><label>Questions à Bim Bim<input type="number" name="cq" min="0" max="2000" step="1" inputmode="numeric" value="0"></label>
+          <label>Pages à importer<input type="number" name="cp" min="0" max="500" step="1" inputmode="numeric" value="0"></label></div>`,
+      validate: ({ form }) => erreurCredits(form.cq.value, form.cp.value, false) });
+    if (!r) return;
+    const q = +r.form.cq.value || 0, p = +r.form.cp.value || 0;
+    try {
+      await api.crediter(u.id, q, p, r.motif);
+      toast(`Crédits offerts : ${N(q)} question${q > 1 ? "s" : ""} et ${N(p)} page${p > 1 ? "s" : ""}, valables 3 mois.`);
     } catch (e) { toast("Action refusée : " + msgErr(e)); }
   }
 
@@ -671,6 +699,7 @@
     try { r = await api.tarifs(); }
     catch (e) { z.innerHTML = `<p class="small muted">Tarifs non modifiables : relancez le fichier abonnements.sql (section 5). (${esc(e.message)})</p>`; return; }
     const champ = (attrs) => `<input type="number" min="0" step="1" inputmode="numeric" ${attrs} style="width:7.5em">`;
+    const avecTitres = (r.quotas || []).some((q) => "titres" in q);     // colonne ajoutée par la migration A2
     z.innerHTML = `<h3>Tarifs</h3>
       <div class="scroll-x"><table class="dtable"><thead><tr><th>Offre</th><th>Durée ou contenu</th><th class="num">Prix (F CFA TTC)</th><th>Proposée</th><th></th></tr></thead>
       <tbody>${(r.tarifs || []).map((t) => `<tr data-objet="${esc(t.objet)}"><td>${esc(t.libelle)}</td>
@@ -680,15 +709,17 @@
         <td><button class="btn small" data-tarif-ok>Enregistrer</button></td></tr>`).join("")}</tbody></table></div>
       <h3>Quotas mensuels par formule</h3>
       <div class="scroll-x"><table class="dtable"><thead><tr><th>Formule</th><th class="num">Questions à Bim Bim</th><th class="num">1re semaine</th>
-        <th class="num">Dont approfondies</th><th class="num">Pages importées</th><th></th></tr></thead>
+        <th class="num">Dont approfondies</th><th class="num">Pages importées</th>${avecTitres ? `<th class="num">Titres suivis</th>` : ""}<th></th></tr></thead>
       <tbody>${(r.quotas || []).map((q) => `<tr data-formule="${esc(q.formule)}"><td>${esc(NOMS_F[q.formule] || q.formule)}</td>
         <td class="num">${champ(`data-k="questions" value="${q.questions}" aria-label="Questions ${esc(q.formule)}"`)}</td>
         <td class="num">${champ(`data-k="questions_debut" value="${q.questions_debut}" aria-label="Questions la première semaine ${esc(q.formule)}"`)}</td>
         <td class="num">${champ(`data-k="approfondies" value="${q.approfondies}" aria-label="Questions approfondies ${esc(q.formule)}"`)}</td>
         <td class="num">${champ(`data-k="pages" value="${q.pages}" aria-label="Pages ${esc(q.formule)}"`)}</td>
+        ${avecTitres ? `<td class="num">${champ(`data-k="titres" value="${q.titres ?? ""}" placeholder="illimité" aria-label="Titres suivis ${esc(q.formule)} (vide : illimité)"`)}</td>` : ""}
         <td><button class="btn small" data-quota-ok>Enregistrer</button></td></tr>`).join("")}</tbody></table></div>
       <p class="small muted">Les changements s'affichent aussitôt sur la vitrine et dans l'application, et sont tracés dans le journal d'audit.
-        Une demande déjà envoyée garde le prix affiché au moment de l'envoi. « 1re semaine » ne s'applique qu'à Découverte (0 : désactivé).
+        Une demande déjà envoyée garde le prix affiché au moment de l'envoi. « 1re semaine » ne s'applique qu'à Découverte (0 : désactivé).${avecTitres ? `
+        « Titres suivis » : nombre de titres détenus à la fois (vide : illimité) ; au-delà, l'ajout d'un nouveau titre est refusé, les lignes existantes restent visibles.` : ""}
         Une offre décochée n'est plus proposée. Chaque question rapide coûte environ 1 à 2 F, une approfondie environ 25 F, une page importée 10 à 20 F.</p>`;
     z.querySelectorAll("[data-tarif-ok]").forEach((b) => b.addEventListener("click", async () => {
       const tr = b.closest("tr"), prix = +tr.querySelector('[data-k="prix"]').value, actif = tr.querySelector('[data-k="actif"]').checked;
@@ -701,6 +732,8 @@
       const tr = b.closest("tr"), q = {};
       for (const k of ["questions", "questions_debut", "approfondies", "pages"]) q[k] = +tr.querySelector(`[data-k="${k}"]`).value;
       if (Object.values(q).some((v) => !Number.isInteger(v) || v < 0)) return toast("Valeur invalide.");
+      const ti = tr.querySelector('[data-k="titres"]');
+      if (ti) { q.titres = ti.value.trim() === "" ? null : +ti.value; if (q.titres !== null && (!Number.isInteger(q.titres) || q.titres < 0)) return toast("Valeur invalide."); }
       b.disabled = true;
       try { await api.modifierQuotas(tr.dataset.formule, q); toast("Quotas enregistrés."); } catch (e) { toast("Impossible : " + e.message); }
       b.disabled = false;
@@ -847,7 +880,8 @@
           <td>${esc(u.profil || "–")}</td><td class="num">${F(u.budget)}</td><td class="num">${N(u.operations)}</td>
           <td>${u.suspendu ? `<span class="status ko">Suspendu</span>` : `<span class="status ok">Actif</span>`}${u.cgu_version ? `<div class="small muted">CGU v${esc(u.cgu_version)}</div>` : ""}</td>
           <td><div class="row-actions">
-            ${c("abonnements.manage") ? `<button class="btn small" data-act="abonnement" data-id="${esc(u.id)}">Abonnement</button>` : ""}
+            ${c("abonnements.manage") ? `<button class="btn small" data-act="abonnement" data-id="${esc(u.id)}">Abonnement</button>
+              <button class="btn small" data-act="credits" data-id="${esc(u.id)}">Offrir des crédits</button>` : ""}
             ${c("users.read_portfolio") ? `<button class="btn small" data-act="voir" data-id="${esc(u.id)}">Portefeuille</button>` : ""}
             ${c("users.export") ? `<button class="btn small" data-act="export" data-id="${esc(u.id)}">Exporter</button>` : ""}
             ${c("users.suspend") ? `<button class="btn small" data-act="${u.suspendu ? "reactiver" : "suspendre"}" data-id="${esc(u.id)}">${u.suspendu ? "Réactiver" : "Suspendre"}</button>` : ""}
@@ -860,6 +894,7 @@
   async function userAction(act, u) {
     try {
       if (act === "abonnement") return gererAbonnement(u.id);
+      if (act === "credits") return offrirCredits(u);
       if (act === "voir") {
         const r = await ask({ title: "Consulter le portefeuille", body: `<p>Compte <b>${esc(u.email)}</b>. Cette consultation sera consignée dans le journal d'audit.</p>`, ok: "Consulter" });
         if (!r) return;
@@ -1051,15 +1086,16 @@
     v.innerHTML = `<h1 id="h-moteur">Paramètres du moteur</h1><p class="muted">Chargement…</p>`;
     const ps = await api.parametres();
     const aff = (p, val) => (val == null ? "–" : p.type === "taux" ? P(val) : p.type === "codes" ? (val.length ? val.join(", ") : "aucune")
+      : p.type === "compte" ? `${nf.format(+val)} ${+val >= 2 ? p.unite || "" : String(p.unite || "").replace(/s$/, "")}`.trim()
       : p.type === "choix" ? (p.options.find((o) => o.valeur === val)?.libelle || val) : F(val));
     const brut = (p, val) => (val == null ? "" : p.type === "taux" ? +(val * 100).toFixed(2) : p.type === "codes" ? val.join(", ") : val);
     v.innerHTML = `<h1 id="h-moteur">Paramètres du moteur</h1>
-      <p class="small muted">Appliqués au prochain traitement du soir, pour les portefeuilles cibles et les propositions de l'application (le mode des portefeuilles s'applique aussi tout de suite dans l'application). Chaque modification est consignée.</p>
+      <p class="small muted">Appliqués au prochain traitement du soir, pour les portefeuilles cibles et les propositions de l'application (le mode des portefeuilles s'applique aussi tout de suite dans l'application, le seuil de la communauté tout de suite sur la vitrine). Chaque modification est consignée.</p>
       ${ps.map((p) => `<form class="card" data-cle="${esc(p.cle)}" novalidate><h2>${esc(p.libelle)}</h2><p class="small muted">${esc(p.aide)}</p>
         <p class="small">Valeur actuelle : <b>${esc(aff(p, p.valeur ?? p.defaut))}</b> ${p.valeur == null ? `<span class="chip">par défaut</span>`
           : `<span class="chip warn">modifiée</span> <span class="muted">le ${DT(p.modifie_le)} par ${esc(p.modifie_par || "–")} · défaut ${esc(aff(p, p.defaut))}</span>`}</p>
         ${p.type === "choix" ? `<label>Nouvelle valeur<select name="val">${p.options.map((o) => `<option value="${esc(o.valeur)}"${o.valeur === (p.valeur ?? p.defaut) ? " selected" : ""}>${esc(o.libelle)}</option>`).join("")}</select></label>`
-        : `<label>Nouvelle valeur${p.type === "taux" ? " (en %)" : p.type === "codes" ? " (codes séparés par des virgules)" : " (F)"}
+        : `<label>Nouvelle valeur${p.type === "taux" ? " (en %)" : p.type === "codes" ? " (codes séparés par des virgules)" : p.type === "compte" ? ` (${esc(p.unite || "nombre entier")})` : " (F)"}
           <input name="val" value="${esc(brut(p, p.valeur ?? p.defaut))}" ${p.type === "codes" ? 'autocapitalize="characters"' : 'inputmode="decimal"'} autocomplete="off"></label>`}
         ${!["codes", "choix"].includes(p.type) ? `<p class="small muted">Entre ${esc(aff(p, p.min))} et ${esc(aff(p, p.max))}.</p>` : ""}
         <div class="actions">${p.valeur != null ? `<button class="btn" type="button" data-defaut>Rétablir le défaut</button>` : ""}<button class="btn primary" type="submit">Enregistrer…</button></div></form>`).join("")}`;
@@ -1083,6 +1119,7 @@
           val = +raw.replace(",", ".").replace(/\s/g, "");
           if (!raw || !isFinite(val)) { toast("Nombre attendu."); return; }
           if (p.type === "taux") val = +(val / 100).toFixed(4);
+          if (p.type === "compte" && !Number.isInteger(val)) { toast("Nombre entier attendu."); return; }
           if (val < p.min || val > p.max) { toast(`Entre ${aff(p, p.min)} et ${aff(p, p.max)}.`); return; }
         }
         save(p, val, "Modifier un paramètre");
@@ -1210,11 +1247,13 @@
         <div class="grid2"><label>Niveau<select name="niveau">${Object.entries(NIVEAUX).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
           <label>Fin d'affichage (facultatif)<input name="fin" type="datetime-local"></label></div>
         <div class="actions"><button class="btn primary" type="submit">Publier…</button></div></form>
+      ${S.can("compliance.manage") ? `<div class="card" id="versions-com" aria-labelledby="h-versions-com"><h2 id="h-versions-com">Versions publiées</h2><p class="muted">Chargement…</p></div>` : ""}
       <div class="card" id="audios-adm"><h2>Messages audio « Écouter · 1 min »</h2><p class="muted">Chargement…</p></div>
       <div class="card"><h2>Historique</h2><div class="scroll-x"><table class="dtable"><thead><tr><th>Publiée le</th><th>Niveau</th><th>Message</th><th>Par</th><th>État</th></tr></thead>
         <tbody>${as.map((a) => `<tr><td>${DT(a.cree_le || a.debut)}</td><td>${esc(NIVEAUX[a.niveau] || a.niveau)}</td><td>${esc(a.message)}</td><td>${esc(a.cree_par || "–")}</td>
           <td>${a.en_cours ? `<span class="status ok">Affichée</span>` : `<span class="muted">Terminée</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucune annonce.</td></tr>`}</tbody></table></div></div>`;
     vAudios($("#audios-adm", v));
+    versionsCommunication($("#versions-com", v));
     $("[data-retirer]", v)?.addEventListener("click", async (e) => {
       const r = await ask({ title: "Retirer la bannière", ok: "Retirer", danger: true });
       if (!r) return;
@@ -1229,6 +1268,21 @@
       if (!r) return;
       try { await api.publierAnnonce(m, f.niveau.value, fin, r.motif); toast("Bannière publiée."); vCommunication(); } catch (e) { toast("Action refusée : " + msgErr(e)); }
     });
+  }
+
+  // Versions publiées (conditions d'utilisation, avertissement) : rappel depuis Communication ; la publication reste dans Conformité (compliance.manage)
+  async function versionsCommunication(box) {
+    if (!box) return;
+    let docs;
+    try { docs = (await api.documents()).documents || []; } catch (e) { box.innerHTML = `<h2 id="h-versions-com">Versions publiées</h2><p class="small muted">Indisponible : ${esc(msgErr(e))}</p>`; return; }
+    const recents = [...docs].sort((a, b) => new Date(b.publie_le) - new Date(a.publie_le)).slice(0, 5);
+    box.innerHTML = `<h2 id="h-versions-com">Versions publiées</h2>
+      <p class="small muted">Conditions d'utilisation et avertissement sur les risques. Une nouvelle version se publie depuis l'écran Conformité ; elle apparaît ensuite ici.</p>
+      <ul class="list">${recents.map((d) => `<li><div class="main"><div class="name">${esc(d.titre)} · v${esc(d.version)}</div>
+        <div class="sub">${d.type === "cgu" ? "Conditions d'utilisation" : "Avertissement"} · ${DT(d.publie_le)} · ${esc(d.publie_par || "–")}</div></div></li>`).join("")
+        || `<li class="muted">Aucune version publiée.</li>`}</ul>
+      <div class="actions" style="justify-content:flex-start"><a class="btn primary" href="#conformite" data-aller-doc>Publier une nouvelle version…</a></div>`;
+    $("[data-aller-doc]", box).addEventListener("click", () => { S.allerDoc = true; });
   }
 
   // Messages audio : un fichier par message et par langue (français, wolof), déposé ici, écouté dans l'application.
@@ -1295,6 +1349,7 @@
           <div class="doc-texte small">${esc(d.texte)}</div></details><div class="sub">${d.type === "cgu" ? "Conditions d'utilisation" : "Avertissement"} · ${DT(d.publie_le)} · ${esc(d.publie_par || "–")}</div></div></li>`).join("")
         || `<li class="muted">Aucun document publié.</li>`}</ul></div>`;
     const f = $("#f-doc", v);
+    if (S.allerDoc) { S.allerDoc = false; f.scrollIntoView({ block: "start" }); f.texte.focus(); }
     f.type.addEventListener("change", () => { f.titre.value = f.type.value === "cgu" ? "Conditions d'utilisation" : "Avertissement sur les risques"; });
     f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -1332,7 +1387,7 @@
       const m = b.dataset.m === "1";
       if (m && !confirm("Masquer ce cercle ? Il disparaîtra du classement et ses demandes en attente seront refusées.")) return;
       b.disabled = true;
-      try { await api.masquerCercle(b.dataset.masquer, m); toast(m ? "Cercle masqué." : "Cercle à nouveau visible."); afficherCerclesPublics(); }
+      try { await api.masquerCercle(b.dataset.masquer, m); toast(m ? "Cercle masqué." : "Cercle à nouveau visible."); afficherCerclesPublics(); aTraiter().then(pastilles).catch(() => {}); }
       catch (e) { toast("Impossible : " + msgErr(e)); b.disabled = false; }
     }));
   }
@@ -1706,10 +1761,14 @@
   async function vAvis() {
     $("#v-avis").innerHTML = `<h1 id="h-avis-p">Avis des utilisateurs</h1>
       <p class="muted page-intro">Publiez ou refusez les avis en attente ; les meilleurs défilent sur la vitrine.</p>
-      <div class="card" id="avis-adm" aria-labelledby="h-avis"><h2 id="h-avis">Avis</h2><p class="muted">Chargement…</p></div>
-      <div class="card" id="cercles-adm" aria-labelledby="h-cpub"><h2 id="h-cpub">Cercles publics</h2><p class="muted">Chargement…</p></div>`;
+      <div class="card" id="avis-adm" aria-labelledby="h-avis"><h2 id="h-avis">Avis</h2><p class="muted">Chargement…</p></div>`;
     await afficherAvis("en_attente");
-    afficherCerclesPublics();
+  }
+  async function vCercles() {
+    $("#v-cercles").innerHTML = `<h1 id="h-cercles">Cercles publics</h1>
+      <p class="muted page-intro">Les cercles signalés par les utilisateurs apparaissent en premier. Un cercle masqué disparaît de « Découvrir les cercles ».</p>
+      <div class="card" id="cercles-adm" aria-labelledby="h-cpub"><h2 id="h-cpub">Cercles publics</h2><p class="muted">Chargement…</p></div>`;
+    await afficherCerclesPublics();
   }
   // ------------------------------------------------------------ messages et retours (Nous contacter, problèmes, idées, petites questions)
   const TYPES_MSG = { contact: "Contact", probleme: "Problème", idee: "Idée", avis_rapide: "Petite question" };
@@ -1750,7 +1809,7 @@
       try { await api.majMessage(+s2.dataset.msgStatut, s2.value, null); toast("Statut mis à jour."); vMessages(); } catch (e) { toast("Impossible : " + msgErr(e)); }
     };
   }
-  const VIEWS = { tableau: vTableau, utilisateurs: vUtilisateurs, abonnements: vAbonnements, avis: vAvis, messages: vMessages, qualite: vQualite, donnees: vDonnees, traitements: vTraitements, moteur: vMoteur, univers: vUnivers,
+  const VIEWS = { tableau: vTableau, utilisateurs: vUtilisateurs, abonnements: vAbonnements, avis: vAvis, cercles: vCercles, messages: vMessages, qualite: vQualite, donnees: vDonnees, traitements: vTraitements, moteur: vMoteur, univers: vUnivers,
     communication: vCommunication, conformite: vConformite, habilitations: vHabilitations, audit: vAudit };
 
   // ------------------------------------------------------------ navigation

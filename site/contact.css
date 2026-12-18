@@ -29,3 +29,17 @@
   .ct-dlg, .ct-q { background: var(--surface, #1a1d2e); color: var(--text, #eef0f8); }
   .ct-f h2 { color: var(--brand, #a9b6ff); } .ct-b button { background: transparent; color: var(--text, #eef0f8); }
 }
+/* C25 : « Pour vous répondre » : WhatsApp (indicatif obligatoire + numéro) ou e-mail */
+.ct-rep { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ct-rep legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: .92rem; }
+.ct-mode { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; border: 1px solid var(--border, #d9dbe7); background: var(--surface-2, #f6f7fb); }
+.ct-mode label { position: relative; display: block; font-weight: 600; }
+.ct-mode input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+.ct-mode span { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 9px; color: var(--brand, #25347E); cursor: pointer; }
+.ct-mode input:checked + span { background: var(--brand, #25347E); color: #fff; }
+.ct-mode input:focus-visible + span { outline: 2px solid var(--brand, #25347E); outline-offset: 2px; }
+.ct-wa-l { display: flex; gap: 8px; align-items: flex-end; }
+.ct-wa-l[hidden], .ct-mail[hidden] { display: none; }
+.ct-ind { flex: 0 0 140px; font-weight: 400 !important; font-size: .85rem !important; color: var(--muted, #5b6075); }
+.ct-ind select { font-family: "Twemoji Country Flags", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.ct-num, .ct-mail { flex: 1 1 auto; min-width: 0; font-weight: 400 !important; font-size: .85rem !important; color: var(--muted, #5b6075); }

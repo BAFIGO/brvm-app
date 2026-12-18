@@ -94,18 +94,17 @@
                  "Mon coffre : un seul plan, trois poches (sécurité, projets, bourse)", "Mes objectifs, Mon avenir (âge de liberté)",
                  "Séries, trophées, bilan de la semaine, rappel du soir", "1 cercle d'épargne",
                  "Suivi réel de vos placements, point du soir", "Score, diagnostic financier et tendance de chaque titre",
-                 d.questions_debut > d.questions ? `Bim Bim : ${n(d.questions_debut)} questions la 1re semaine, puis ${n(d.questions)} par mois` : `Bim Bim : ${n(d.questions)} questions par mois`,
-                 `${n(d.pages)} page${d.pages > 1 ? "s" : ""} importée${d.pages > 1 ? "s" : ""} par mois`] },
+                 d.questions_debut > d.questions ? `Bim Bim : ${n(d.questions_debut)} questions la 1re semaine, puis ${n(d.questions)} par mois` : `Bim Bim : ${n(d.questions)} questions par mois`] },
       { k: "essentiel", nom: "Essentiel", mois: o.essentiel_mois?.[1], an: o.essentiel_an?.[1], pour: "Pour épargner et investir sereinement", reco: true,
         plus: "Tout Découverte, plus :",
         points: ["Affichage détaillé du budget : enveloppes, profil réglable", "Cercles illimités et encouragements",
                  "Simulateur : la répartition de votre profil", "Ce qui fait la note de chaque titre", "Performance complète et export",
-                 `Bim Bim : ${n(e.questions)} questions par mois`, `${n(e.pages)} pages importées par mois`] },
+                 `Bim Bim : ${n(e.questions)} questions par mois`] },
       { k: "investisseur", nom: "Investisseur", mois: o.investisseur_mois?.[1], an: o.investisseur_an?.[1], pour: "Pour suivre plusieurs lignes en détail",
         plus: "Tout Essentiel, plus :",
+        // A1 : seuls les services livrés sont annoncés (comparateurs, alertes et rapport mensuel viendront avec B2 à B4)
         points: ["Analyses financières complètes et notations d'agences", "Simulateur avancé : comparer les profils, tester un montant",
-                 "Comparateurs, seuils d'alerte personnalisés, rapport mensuel",
-                 `Bim Bim : ${n(i.questions)} questions${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`, `${n(i.pages)} pages importées par mois`] },
+                 `Bim Bim : ${n(i.questions)} questions${i.approfondies ? `, dont ${n(i.approfondies)} approfondies` : ""}`] },
     ].filter((f) => f.k === "decouverte" || f.mois != null);
   }
   const libObjet = (k) => offres()[k]?.[0] || k;
@@ -122,13 +121,13 @@
     cadeau: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
   };
-  function barre(ico, lib, u, q, credit) {
+  function barre(ico, lib, u, q, credit, expire) {
     if (!q && !credit) return "";
     const pc = q ? Math.min(100, Math.round((u / q) * 100)) : 100, reste = Math.max(0, q - u) + (credit || 0);
     return `<div class="ab-conso"><span class="ab-conso-ic">${SVG(ICO[ico])}</span><div class="ab-conso-c">
       <div class="ab-l"><span>${lib}</span><b>${nf.format(Math.min(u, q))} / ${nf.format(q)}</b></div>
       <div class="ab-barre${pc >= 80 ? " haute" : ""}"><i style="--w:${pc}%"></i></div>
-      <p class="small muted">${reste > 0 ? `${nf.format(reste)} restant${reste > 1 ? "s" : ""}` : "Quota atteint"}${credit ? ` · dont ${nf.format(credit)} en réserve (pack)` : ""}</p></div></div>`;
+      <p class="small muted">${reste > 0 ? `${nf.format(reste)} restant${reste > 1 ? "s" : ""}` : "Quota atteint"}${credit ? ` · dont ${nf.format(credit)} en réserve (crédits${expire ? ` valables jusqu'au ${new Date(expire).toLocaleDateString("fr-FR")}` : ""})` : ""}</p></div></div>`;
   }
 
   function carteHtml(a) {
@@ -144,9 +143,9 @@
       ${a.essai ? `<p class="small ab-essai">Pendant l'essai, vous profitez de tout l'Essentiel. Ensuite, vous repassez en Découverte, sans rien payer ni perdre vos données.</p>` : ""}
       ${a.demande ? `<div class="notice small">Demande en cours : <b>${esc(libObjet(a.demande.objet))}</b>, envoyée le ${new Date(a.demande.cree_le).toLocaleDateString("fr-FR")}. Elle sera activée dès réception de votre paiement.</div>` : ""}
       <h3>Ce mois-ci</h3>
-      <div class="ab-consos">${barre("bot", "Questions à Bim Bim", u.questions || 0, q.questions || 0, c.questions)}
+      <div class="ab-consos">${barre("bot", "Questions à Bim Bim", u.questions || 0, q.questions || 0, c.questions, c.expire_le)}
       ${q.approfondies ? barre("loupe", "Questions approfondies", u.approfondies || 0, q.approfondies) : ""}
-      ${barre("page", "Pages importées", u.pages || 0, q.pages || 0, c.pages)}</div>
+      ${barre("page", "Pages importées", u.pages || 0, q.pages || 0, c.pages, c.expire_le)}</div>
       <h3 id="ab-formules">Les formules</h3>
       <div class="ab-formules">${formules().map((x) => `<div class="ab-f${x.k === f ? " actuelle" : ""}${x.reco ? " reco" : ""}">
           ${x.reco ? `<span class="ab-reco">Le plus choisi</span>` : ""}

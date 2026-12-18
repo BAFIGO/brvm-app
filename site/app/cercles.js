@@ -89,7 +89,7 @@
       $(".cer-corps", dlg).innerHTML = `<div class="cer-choix">
         <button type="button" class="cer-ch" data-cer="vers-creer"><span class="cer-ch-ic" aria-hidden="true">＋</span><span><b>Créer un cercle</b><span>Avec vos proches, sur invitation.</span></span></button>
         <button type="button" class="cer-ch" data-cer="vers-code"><span class="cer-ch-ic" aria-hidden="true">#</span><span><b>Rejoindre avec un code</b><span>Quelqu'un vous a envoyé une invitation.</span></span></button>
-        <button type="button" class="cer-ch" data-cer="vers-decouvrir"><span class="cer-ch-ic" aria-hidden="true">★</span><span><b>Découvrir les cercles</b><span>Le top 10 du mois et les cercles ouverts aux nouveaux.</span></span></button></div>`;
+        </div>${deuxBoutons("data-cer", "vers-decouvrir")}`;
       ok.hidden = true;
     } else if (m === "gerer") {
       const c = opts.cercle, n = (c.membres || []).length, cap = c.capacite || 12, payant = !app.acces || app.acces(1);
@@ -168,7 +168,7 @@
     const c = cible?.cercle;
     if (b.dataset.cer === "vers-creer") return ouvrir("creer");
     if (b.dataset.cer === "vers-code") return ouvrir("rejoindre");
-    if (b.dataset.cer === "vers-decouvrir") { dlg.close(); return decouvrir("top"); }
+    if (b.dataset.cer === "vers-decouvrir") { dlg.close(); return decouvrir(b.dataset.onglet === "ouverts" ? "ouverts" : "top"); }
     if (b.dataset.cer === "vers-inviter" && c) return ouvrir("inviter", { cercle: c });
     if (b.dataset.cer === "quitter" && c) {
       if (!confirm(`Quitter le cercle « ${c.nom} » ? Vous pourrez le rejoindre à nouveau avec son code.`)) return;
@@ -191,6 +191,12 @@
     }
   });
 
+  // C26 : deux boutons à la place de « Découvrir les cercles », chacun ouvre la fenêtre Découvrir sur son onglet
+  function deuxBoutons(attr = "data-cercle", val = "decouvrir") {
+    return `<div class="cer-dec"><h3 class="cer-dec-t">Découvrir les cercles publics</h3><div class="cer-dec2">
+      <button type="button" class="cer-dec-b cer-dec-top" ${attr}="${val}" data-onglet="top"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg><b>Top 10 du mois</b><span>Les cercles les plus réguliers</span></button>
+      <button type="button" class="cer-dec-b cer-dec-ouv" ${attr}="${val}" data-onglet="ouverts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8v6M15 11h6"/></svg><b>Ouverts aux nouveaux</b><span>Demander à rejoindre un cercle</span></button></div></div>`;
+  }
   // ---------------------------------------------------------------- la carte dans Portefeuille
   function carteHtml() {
     if (!cercles?.length) return `<div class="card cer-carte" aria-labelledby="h-cer"><h2 id="h-cer">Épargner à plusieurs</h2>
@@ -198,8 +204,8 @@
       <p class="small muted">Comme une tontine, mais sans argent qui circule : chacun épargne chez soi, et aucun montant n'est jamais partagé.</p>
       <div class="cer-choix">
         <button type="button" class="cer-ch" data-cercle="creer"><span class="cer-ch-ic" aria-hidden="true">＋</span><span><b>Créer un cercle</b><span>Avec vos proches, sur invitation.</span></span></button>
-        <button type="button" class="cer-ch" data-cercle="rejoindre"><span class="cer-ch-ic" aria-hidden="true">#</span><span><b>J'ai un code d'invitation</b><span>Quelqu'un vous a invité.</span></span></button>
-        <button type="button" class="cer-ch" data-cercle="decouvrir"><span class="cer-ch-ic" aria-hidden="true">★</span><span><b>Découvrir les cercles</b><span>Le top 10 du mois et les cercles ouverts.</span></span></button></div>
+        <button type="button" class="cer-ch" data-cercle="rejoindre"><span class="cer-ch-ic" aria-hidden="true">#</span><span><b>J'ai un code d'invitation</b><span>Quelqu'un vous a invité.</span></span></button></div>
+      ${deuxBoutons()}
       <div class="cer-top" data-cer-top></div></div>`;
     const court = (n, u) => `${n} ${({ jour: "j", semaine: "sem.", mois: "mois" })[u] || "j"}`;
     return `<div class="card cer-carte" aria-labelledby="h-cer"><h2 id="h-cer" class="sr-only">Mes cercles d'épargne</h2><div class="cer-entete">
@@ -245,10 +251,11 @@
     try {
       const r = await app.cerclesPublics("top");
       const L = (r?.cercles || []).slice(0, 3);
-      if (!L.length) { z.innerHTML = `<button type="button" class="btn link small" data-cercle="decouvrir">Découvrir les cercles ouverts aux nouveaux</button>`; return; }
-      z.innerHTML = `<div class="cer-top-t"><b>Top du mois</b><button type="button" class="btn link small" data-cercle="decouvrir">Voir le top 10</button></div>
-        <ol class="cer-top-l">${L.map((c) => `<li><span class="ct-rang">${c.rang}</span><span class="ct-nom">${esc(c.nom)}</span><span class="ct-pc">${Math.round((c.regularite || 0) * 100)} %</span></li>`).join("")}</ol>`;
-    } catch (e) { z.remove(); }   // cercles-publics.sql pas encore installé
+      // C26 : le top 3 reste affiché quand il existe ; les deux boutons suivent (déjà présents sur la carte sans cercle)
+      const boutons = v.querySelector(".cer-dec") ? "" : deuxBoutons();
+      z.innerHTML = (L.length ? `<div class="cer-top-t"><b>Top du mois</b></div>
+        <ol class="cer-top-l">${L.map((c) => `<li><span class="ct-rang">${c.rang}</span><span class="ct-nom">${esc(c.nom)}</span><span class="ct-pc">${Math.round((c.regularite || 0) * 100)} %</span></li>`).join("")}</ol>` : "") + boutons;
+    } catch (e) { z.innerHTML = v.querySelector(".cer-dec") ? "" : deuxBoutons(); }   // classement indisponible : les boutons restent
   }
 
   // ---------------------------------------------------------------- découvrir : top 10 du mois, cercles ouverts aux nouveaux
@@ -371,7 +378,7 @@
     if (a === "creer") return ouvrir("creer");
     if (a === "rejoindre") return ouvrir("rejoindre");
     if (a === "nouveau") return ouvrir("nouveau");
-    if (a === "decouvrir") return decouvrir("top");
+    if (a === "decouvrir") return decouvrir(b.dataset.onglet === "ouverts" ? "ouverts" : "top");
     if (a === "inviter" && c) return ouvrir("inviter", { cercle: c });
     if (a === "gerer" && c) return ouvrir("gerer", { cercle: c });
   });
@@ -398,6 +405,7 @@
   // ---------------------------------------------------------------- données
   async function recharger() {
     try { cercles = await app.cercles(); charge = true; } catch (e) { charge = false; return; }   // cercles.sql pas encore installé
+    window.dispatchEvent(new CustomEvent("brvm:cercles", { detail: cercles || [] }));   // Aujourd'hui suit (tous les cercles)
     if (app.tab() === "portefeuille") carte();
   }
   // Publie sa propre régularité (série, jours du mois), seulement si l'on fait partie d'au moins un cercle

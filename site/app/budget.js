@@ -484,8 +484,13 @@
     return `<a class="card bu-pl bu-av" href="#avenir"><span class="bu-tuile amb petit">${ic(P.sablier)}</span>
       <span class="bu-op-l"><b>Mon avenir</b><small>${a && a.agePlace ? `Âge de liberté estimé : ${a.agePlace} ans` : "Calculer mon âge de liberté"}</small></span><span aria-hidden="true">›</span></a>`;
   }
+  // Tous les cercles de la personne, chacun avec son bouton « J'encourage mon cercle »
+  // (avant : seul le premier était affiché ; cahier CT-BAF-01 : CT-BAF-060 / ANO-022)
   function blocCercle() {
-    const l = S.cercles || [], c = l[0];
+    const l = S.cercles || [];
+    return l.length ? l.map(carteCercle).join("") : carteCercle(null);
+  }
+  function carteCercle(c) {
     const creer = `<div class="bu-cer-b"><button type="button" class="btn small" data-bu="cercle-projet">${ic(P.ecole)} Un cercle pour mon projet</button>
       <button type="button" class="btn small" data-bu="cercle-deux">${ic(P.deux)} Épargner à deux</button></div>`;
     if (!c) return `<section class="card bu-cercle"><span class="bu-tuile clair">${ic(P.cercle)}</span>
@@ -625,17 +630,43 @@
       <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
     w.document.close();
   }
-  function dernieres(n, c) {
-    const l = S.mv.filter((m) => m.type !== "rien" && (!c || (m.date >= c.d0 && m.date <= c.d1))).slice(0, n);
-    if (!l.length) return "";
-    return `<section class="card"><h2 class="bu-h2">Dernières opérations</h2><ul class="bu-ops">${l.map((m) => `<li class="bu-op">
+  // recherche des opérations (CT-BAF-033) : sur toutes les opérations chargées, par catégorie, note, montant, date ou type ;
+  // filtrage local des seules données de l'utilisateur (déjà limitées par la RLS), rien n'est envoyé au serveur
+  const sansAccent = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function chercherOps(q) {
+    const mots = sansAccent(q).replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    if (!mots.length) return null;
+    return S.mv.filter((m) => {
+      if (m.type === "rien") return false;
+      const d = new Date(m.date + "T00:00:00"), mt = Math.round(+m.montant || 0);
+      const texte = sansAccent([libCat(m), m.note, m.type === "revenu" ? "rentree revenu gagne" : "depense", mt, nf.format(mt), F(mt),
+        d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }), d.toLocaleDateString("fr-FR")].join(" ")).replace(/\s/g, " ");
+      return mots.every((w) => texte.includes(w) || texte.replace(/ /g, "").includes(w));
+    }).slice(0, 50);
+  }
+  function lignesOps(l) {
+    return l.map((m) => `<li class="bu-op">
       <button type="button" class="bu-op-b" data-bu="op-ouvrir" aria-expanded="false">
         <span class="bu-tuile ${m.type === "revenu" ? "" : "clair"} petit">${ic(P[m.categorie] || P.autres, m.type === "revenu" ? "#fff" : "currentColor")}</span>
         <span class="bu-op-l">${esc(libCat(m))}<small>${new Date(m.date + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</small></span>
         <b class="num${m.type === "revenu" ? " good" : ""}">${m.type === "revenu" ? "+" : "−"}${F(m.montant)}</b></button>
       <div class="bu-op-act" hidden><span class="small">Supprimer cette opération ?</span>
         <button type="button" class="btn small" data-bu="op-fermer">Annuler</button>
-        <button type="button" class="btn small danger" data-bu="suppr" data-v="${esc(m.id)}" aria-label="Supprimer ${esc(libCat(m))} ${F(m.montant)}">Supprimer</button></div></li>`).join("")}</ul>
+        <button type="button" class="btn small danger" data-bu="suppr" data-v="${esc(m.id)}" aria-label="Supprimer ${esc(libCat(m))} ${F(m.montant)}">Supprimer</button></div></li>`).join("");
+  }
+  function resultatsOps(l, q) {
+    const r = chercherOps(q);
+    if (!r) return l.length ? `<ul class="bu-ops">${lignesOps(l)}</ul>` : `<p class="small muted">Aucune opération ce mois-ci.</p>`;
+    if (!r.length) return `<p class="small" role="status">Aucune opération trouvée</p>`;
+    return `<p class="small muted" role="status">${r.length} opération${r.length > 1 ? "s" : ""} trouvée${r.length > 1 ? "s" : ""}${r.length === 50 ? " (les 50 plus récentes)" : ""}</p><ul class="bu-ops">${lignesOps(r)}</ul>`;
+  }
+  function dernieres(n, c) {
+    const l = S.mv.filter((m) => m.type !== "rien" && (!c || (m.date >= c.d0 && m.date <= c.d1))).slice(0, n);
+    const q = S.rechOps || "";
+    if (!l.length && !q && !S.mv.some((m) => m.type !== "rien")) return "";
+    return `<section class="card"><h2 class="bu-h2">Dernières opérations</h2>
+      <input id="bu-rech" type="search" placeholder="Rechercher une opération" value="${esc(q)}" aria-label="Rechercher une opération" aria-controls="bu-rech-res" autocomplete="off" maxlength="60">
+      <div id="bu-rech-res" aria-live="polite">${resultatsOps(l, q)}</div>
       <p class="small muted">Touchez une ligne pour la supprimer.</p></section>`;
   }
   function vueBudget(c, simple) {
@@ -673,10 +704,21 @@
   // Accueil du mode simple (onglet Aujourd'hui)
   // l'investisseur (porte « J'investis déjà ») garde l'accueil de ses placements ; le budget reste dans l'onglet Budget
   const accueilSimple = () => S.charge && !S.erreur && !app()?.porteInvestisseur?.() && (S.profil ? S.profil.mode !== "complet" : !app()?.nbOps?.());
+  // Liste des cercles pour Aujourd'hui : rechargée si elle date de plus de 2 minutes (cercle rejoint ou demande
+  // acceptée entre-temps) ; Mes cercles prévient aussi à chaque rechargement (événement brvm:cercles)
+  function chargerCercles() {
+    if (S.cerclesCharges && Date.now() - (S.cerclesT || 0) < 120000) return;
+    S.cerclesCharges = true; S.cerclesT = Date.now();
+    app().cercles?.().then((l) => { S.cercles = l || []; if (location.hash.slice(1) === "aujourdhui" || !location.hash) rendre(); }).catch(() => {});
+  }
+  window.addEventListener("brvm:cercles", (ev) => {
+    S.cercles = Array.isArray(ev.detail) ? ev.detail : []; S.cerclesCharges = true; S.cerclesT = Date.now();
+    if ((location.hash.slice(1) === "aujourdhui" || !location.hash) && !document.querySelector("dialog[open]")) rendre();
+  });
   function renderAccueil(v) {
     S.vue = v;
     S.decal = 0;
-    if (!S.cerclesCharges) { S.cerclesCharges = true; app().cercles?.().then((l) => { S.cercles = l || []; if (location.hash.slice(1) === "aujourdhui" || !location.hash) rendre(); }).catch(() => {}); }
+    chargerCercles();
     v.innerHTML = `<h1 id="h-auj">Aujourd'hui</h1>` + (S.profil ? vueAccueil(calculs()) : `<div class="bu-demarrage">${demarrage()}</div>`);
     if (!S.profil) brancherDemarrage(v);
   }
@@ -732,7 +774,7 @@
           return `<li class="bu-proj"><span class="bu-tuile clair petit">${ic(P[x.icone] || P.coffre)}</span><div class="bu-op-l">
             <div class="bu-ligne"><b>${esc(x.nom)}</b><span class="small muted num bu-nw">${x.montant ? nf.format(x.garde) + " / " + F(x.montant) : F(x.garde)}</span></div>
             ${x.montant ? jauge(x.garde, x.montant, "amb") : ""}<small>${q}</small></div>
-            ${x.id !== "profil" ? `<button type="button" class="bu-suppr" data-bu="suppr-projet" data-v="${x.id}" aria-label="Retirer le projet ${esc(x.nom)}">×</button>` : ""}</li>`; }).join("")}</ul>`
+            <button type="button" class="bu-suppr" data-bu="suppr-projet" data-v="${x.id}" aria-label="Retirer le projet ${esc(x.nom)}">×</button></li>`; }).join("")}</ul>`
           : `<p class="small muted">Aucun projet pour l'instant.</p>`}
         ${(S.projets || []).some((x) => x.realise_le) ? `<p class="small good">✓ Réalisé : ${esc((S.projets || []).filter((x) => x.realise_le).map((x) => x.nom).join(", "))}</p>` : ""}
         ${S.projetsOk === false ? "" : !essentiel() && c.projets.length >= 2 ? verrouBu("Avec Découverte, 2 projets à la fois. Projets illimités avec Essentiel.")
@@ -951,7 +993,7 @@
   function ouvrirFlux(mode) {                                         // mode : "creer" (3 écrans) ou "proposition"
     const p = S.profil || {}, pv = prevu(p);
     FX = { etape: mode === "proposition" ? "prop" : 1, jour: p.rythme === "jour", rev: revenusDepart(), garde: GARDE.includes(p.profil) ? p.profil : "equilibre",
-           dep: { ...pv.depenses }, sel: null, mode };
+           dep: { ...pv.depenses }, sel: null, mode, modif: mode === "creer" && somme(pv.depenses) > 0 };   // modif : un budget prévu existe déjà
     const r = reelDuMois(moisCle(-1));
     FX.avant = r.dep; FX.prevuAvant = pv.depenses;                   // ce qui a été dépensé le mois écoulé, en repère
     if ((mode === "proposition" || !somme(FX.dep)) && somme(r.dep)) FX.dep = Object.fromEntries(Object.entries(r.dep).map(([k, x]) => [k, arrondir(x)]));
@@ -984,7 +1026,7 @@
   }
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const enteteF = (n) => `<div class="fx-haut"><button type="button" class="fx-rond" data-fx="${n > 1 ? "retour" : "fermer"}" aria-label="${n > 1 ? "Retour" : "Fermer"}">${ic(n > 1 ? '<path d="M19 12H5M11 6l-6 6 6 6"/>' : '<path d="M6 6l12 12M18 6L6 18"/>')}</button>
-      <p class="fx-titre">Créer mon budget</p><span class="fx-rond vide"></span></div>
+      <p class="fx-titre">${FX?.modif ? "Modifier mon budget" : "Créer mon budget"}</p><span class="fx-rond vide"></span></div>
     <div class="fx-prog" role="progressbar" aria-label="Progression" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${n}">${[1, 2, 3].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}<span class="small muted">${n} sur 3</span></div>`;
   function peindreF() {
     const c = $(".fx-c", dlgF), e = FX.etape;
@@ -1055,7 +1097,7 @@
       b.disabled = true;
       await sauver({ charges: { depenses: dep, revenus: rev, mois: moisCle(0) }, profil: FX.garde, rythme: ry, ...(tot ? { revenu: ry === "jour" ? Math.round(tot / 26) : tot } : {}) });
       dlgF.close();
-      app().toast("Votre budget est enregistré.", { detail: `Vous gardez ${F(gardeMois())} par mois, et vous verrez le dépensé face au prévu.` });
+      app().toast(FX.modif ? "Budget prévu enregistré." : "Votre budget est enregistré.", { detail: `Vous gardez ${F(gardeMois())} par mois, et vous verrez le dépensé face au prévu.` });
     }
   }
   // passage à l'étape 3 : la sécurité est pleine et le coffre a atteint 100 000 F (le seuil pour aller vers une SGI) ;
@@ -1256,6 +1298,14 @@
         S.mv = S.mv.filter((m) => !ids.includes(m.id)); rendre(); app().toast("Import annulé."); } }] : [] });
   }
 
+  // saisie dans « Rechercher une opération » : seule la liste est redessinée, le champ garde le focus
+  document.addEventListener("input", (ev) => {
+    if (ev.target?.id !== "bu-rech") return;
+    S.rechOps = String(ev.target.value || "").slice(0, 60);
+    const res = document.getElementById("bu-rech-res"); if (!res) return;
+    const c = calculs();
+    res.innerHTML = resultatsOps(S.mv.filter((m) => m.type !== "rien" && m.date >= c.d0 && m.date <= c.d1).slice(0, 8), S.rechOps);
+  });
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-bu]");
     if (!b || !b.closest("#v-budget, #v-aujourdhui, #v-objectifs, #v-avenir, #v-portefeuille")) return;
@@ -1277,7 +1327,7 @@
     }
     else if (a === "etape3-plus-tard") { try { localStorage.setItem("bafi-etape3", String(Date.now())); } catch (e) { /* rien */ } rendre(); }
     else if (a === "ajout-projet") { if (!essentiel() && calculs().projets.length >= 2) app().voirFormules?.(); else ajouterProjet(); }
-    else if (a === "suppr-projet") { try { await app().budget.supprimerProjet(+v); S.projets = (S.projets || []).filter((x) => String(x.id) !== String(v)); app().toast("Projet retiré."); rendre(); } catch (e) { app().toast("Impossible : " + (e.message || e)); } }
+    else if (a === "suppr-projet") { try { await retirerProjet(v); app().toast("Projet retiré."); rendre(); } catch (e) { app().toast("Impossible : " + (e.message || e)); } }
     else if (a === "encourager") { b.disabled = true; try { await app().encouragerCercle(v); const c = (S.cercles || []).find((x) => String(x.id) === String(v)); if (c) c.jai_encourage = true; app().toast("👏 Votre cercle est encouragé."); rendre(); } catch (e) { b.disabled = false; app().toast("Impossible : " + (e.message || e)); } }
     else if (a === "cercle-projet" || a === "cercle-deux") {
       const pr = calculs().projets[0], nom = a === "cercle-deux" ? `${app().profil?.()?.prenom || "Nous"} à deux` : `${pr?.nom || "Notre projet"} ensemble`;
@@ -1378,7 +1428,7 @@
     const h1 = v.querySelector("h1");
     const bourse = document.createElement("details");
     bourse.className = "card bu-bourse";
-    bourse.innerHTML = `<summary><span class="bu-tuile clair petit">${ic('<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>')}</span><b>Ma bourse aujourd'hui</b><small>alertes, récap du soir, marché</small></summary>`;
+    bourse.innerHTML = `<summary><span class="bu-tuile clair petit">${ic('<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>')}</span><b>Ma bourse aujourd'hui</b><small>proposition du soir, alertes, récap, marché</small></summary>`;
     [...v.children].filter((n) => n !== h1).forEach((n) => bourse.appendChild(n));
     const haut = document.createElement("div");
     haut.className = "bu-acc-det";
@@ -1386,7 +1436,7 @@
     v.appendChild(haut);
     const place = haut.querySelector(".bu-place-bourse");
     if (bourse.children.length > 1) { if (place) place.replaceWith(bourse); else haut.appendChild(bourse); } else place?.remove();
-    if (!S.cerclesCharges) { S.cerclesCharges = true; app().cercles?.().then((l) => { S.cercles = l || []; if (location.hash.slice(1) === "aujourdhui" || !location.hash) rendre(); }).catch(() => {}); }
+    chargerCercles();
   }
   // invitation sur l'ancien accueil (personnes déjà installées, sans budget) : un seul geste pour commencer
   const invitation = () => (S.charge && !S.erreur && !S.profil && !S.invitationFermee ? `<section class="card bu-invit"><span class="bu-tuile amb">${ic('<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><path d="M20 11h-4a2 2 0 0 0 0 4h4"/>')}</span>
@@ -1424,6 +1474,17 @@
       serie_jours_notes: c.serie,
       mon_avenir: a ? { age: a.age, age_de_liberte_estime_si_place: a.agePlace, age_si_l_argent_dort: a.ageDort, hypothese: HYP[hypAvenir()][0] } : null,
     };
+  }
+  // Retirer un projet. Le projet choisi à la création du budget est aussi gardé dans le profil (objectif_*) :
+  // sans ce nettoyage, il réapparaissait (sans bouton ×) dès que la liste des projets était vide.
+  async function retirerProjet(id) {
+    if (id !== "profil") await app().budget.supprimerProjet(+id);
+    S.projets = (S.projets || []).filter((x) => String(x.id) !== String(id));
+    if (S.profil?.objectif_nom && (id === "profil" || !S.projets.some((x) => !x.realise_le))) {
+      const sans = { objectif_nom: null, objectif_icone: null, objectif_montant: null, objectif_date: null };
+      await app().budget.sauverProfil({ ...S.profil, ...sans });
+      S.profil = { ...S.profil, ...sans };
+    }
   }
   // projets en cours (pour la reprise d'épargne) ; un projet réalisé quitte les objectifs, il reste dans l'historique
   const projetsEnCours = () => (S.charge && S.profil ? calculs().projets.filter((x) => x.id !== "profil") : []);
