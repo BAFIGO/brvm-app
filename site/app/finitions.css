@@ -1264,3 +1264,38 @@ li[data-pos] { position: relative; padding-top: 52px !important; }
 /* A1 – textes v2 des formules : le nombre de titres suivis en tête de chaque carte */
 .ab-titres { margin: 4px 0 2px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .95rem; }
 .ab-f.actuelle .ab-titres { background: var(--surface); }
+/* B3 : rapport mensuel (maquette validée le 15/12/2026) */
+.rap-nav { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0 4px; }
+.rap-nav[hidden] { display: none; }
+.rap-mois { font-size: 1rem; }
+.rap-fl { all: unset; box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; border-radius: 10px; }
+.rap-fl svg { width: 18px; height: 18px; fill: none; stroke: var(--brand, #1B2768); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.rap-fl:disabled { opacity: .3; cursor: default; }
+.rap-fl:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.rap-corps { display: grid; gap: 12px; }
+.rap-corps h3, #rapport-print h3 { margin: 0 0 8px; font-size: 1.02rem; }
+.rap-perf { display: grid; gap: 10px; }
+.rap-b { display: grid; gap: 6px; }
+.rap-l { display: flex; justify-content: space-between; gap: 8px; }
+.rap-j { height: 12px; border-radius: 6px; background: var(--surface-2, #ECEDF3); overflow: hidden; }
+.rap-j i { display: block; height: 100%; border-radius: 6px; background: var(--brand, #1B2768); }
+.rap-j.marche i { background: #8A8FA8; }
+.rap-chiffres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rap-chiffres > div { display: grid; gap: 2px; } .rap-chiffres > div > span { font-size: .85rem; color: var(--muted); } .rap-chiffres b.num { font-size: 1.1rem; }
+.rap-chiffres .rap-gain { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.rap-chiffres .rap-gain > span { display: grid; gap: 2px; color: inherit; font-size: 1rem; } .rap-gain b.num { font-size: 1.25rem; }
+.rap-li, .rap-ops li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.rap-li:last-child, .rap-ops li:last-child { border-bottom: 0; }
+.rap-ops ul { list-style: none; margin: 0; padding: 0; }
+.rap-pdf { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; width: 100%; }
+.rap-pdf svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#rapport-print { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html.imprime-rapport body > *:not(#rapport-print), html.imprime-rapport dialog { display: none !important; }
+  html.imprime-rapport #rapport-print { display: grid; gap: 10px; color: #141A2B; font-size: 11pt; }
+  #rapport-print header { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 2px solid #1B2768; }
+  #rapport-print header b { font-size: 16pt; color: #1B2768; }
+  #rapport-print .card { break-inside: avoid; box-shadow: none; border: 1px solid #DADDEA; }
+  #rapport-print, #rapport-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -376,6 +376,17 @@
         return null;
       },
       cibles: async (date, profil) => r(await sb.from("cibles_profil").select("*").eq("date", date).eq("profil", profil)),
+      // B3 : cours de clôture de la dernière séance publiée au plus tard à une date (actions, obligations, OPCVM : données publiques)
+      coursAu: async (avant) => {
+        const prix = new Map(); let date = null;
+        for (const [t, col] of [["actions_analyse", "cours"], ["obligations_analyse", "prix"], ["opcvm_analyse", "vl"]]) {
+          const { data: dd } = await sb.from(t).select("date").lte("date", avant).order("date", { ascending: false }).limit(1);
+          const d = dd?.[0]?.date; if (!d) continue;
+          for (const x of r(await sb.from(t).select(`code,${col}`).eq("date", d).limit(2000)) || []) if (x[col] != null) prix.set(x.code, +x[col]);
+          if (!date || d > date) date = d;
+        }
+        return { date, prix };
+      },
       indices: async () => {
         const depuis = new Date(Date.now() - 5.2 * 365 * 864e5).toISOString().slice(0, 10), out = [];
         for (let a = 0; ; a += 1000) {
@@ -640,6 +651,12 @@
       table: async (name) => (await load())[names[name]],
       dernierCours: async () => null,
       cibles: async (_d, profil) => (await load()).cibles.filter((c) => c.profil === profil),
+      // démo : cours d'une date passée, dérivés des cours du jour (variation fictive, régulière, propre à chaque titre)
+      coursAu: async (avant) => {
+        const mois = Math.max(0, (Date.now() - new Date(avant + "T12:00:00")) / (30.4 * 864e5));
+        const k = (c) => ([...c].reduce((a, x) => a + x.charCodeAt(0), 0) % 7 - 2) / 100;
+        return { date: avant, prix: new Map([...S.prices].filter(([, v]) => ok(v)).map(([c, v]) => [c, v / (1 + k(c) * mois)])) };
+      },
       indices: async () => (await load()).indices || [],
       // Épargne mise de côté : en démonstration, un plan quotidien et quelques semaines de versements fictifs
       coffre: async () => {
@@ -1844,6 +1861,11 @@
       ? `<button type="button" class="card div-carte" data-dividendes><span class="dc-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
           <span class="dc-t"><b>Mes dividendes</b><span>À enregistrer, à venir et reçus cette année</span></span><span aria-hidden="true">›</span></button>`
       : `<div class="card div-carte-v"><h2>Mes dividendes</h2>${verrou(2, "Le calendrier de vos dividendes : à recevoir, à venir et reçus")}</div>`;
+    // B3 : rapport mensuel (Investisseur)
+    if (S.ops.some((o) => o.type === "ACHAT")) h += acces(2)
+      ? `<button type="button" class="card div-carte" data-rapport><span class="dc-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-2"/></svg></span>
+          <span class="dc-t"><b>Rapport mensuel</b><span>Votre mois face à la BRVM Composite, en PDF</span></span><span aria-hidden="true">›</span></button>`
+      : `<div class="card div-carte-v"><h2>Rapport mensuel</h2>${verrou(2, "Le rapport mensuel de votre portefeuille, en PDF")}</div>`;
     // Ajouter une opération : l'import d'un avis ou d'un relevé est l'action principale, la saisie l'alternative
     h += `<div class="card ajout-op" aria-labelledby="h-ajout"><h2 id="h-ajout">Ajouter une opération</h2>
         <button type="button" class="ajout-import af-import" data-import=""><span class="ai-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14h6M9 17h4"/></svg></span>
@@ -3940,6 +3962,134 @@
     remplir();
   }
   document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-dividendes]")) ouvrirDividendes(); });
+
+  // ---------------------------------------------------------------- B3 : rapport mensuel du portefeuille (Investisseur)
+  // Maquette validée le 15/12/2026 sous réserve (gain net du mois en francs). Bourse seulement (le coffre n'y figure pas).
+  // Calcul dans l'application, à partir du journal de la personne (RLS) et des cours publics de clôture :
+  // valeur au dernier jour du mois précédent → valeur au dernier jour du mois ; gain net = écart − versements + retraits ;
+  // performance « hors versements et retraits » (méthode de Dietz : chaque versement pèse selon le temps passé en bourse).
+  const NOM_MOIS = (ym) => new Date(ym + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  const finMois = (ym) => { const [y, m] = ym.split("-").map(Number); return isoLocal(new Date(y, m, 0, 12)); };
+  const moisAvant = (ym, n = 1) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 - n, 15, 12); return isoLocal(d).slice(0, 7); };
+  function moisDisponibles() {
+    const premier = S.ops.reduce((m, o) => (!m || o.date < m ? o.date : m), null);
+    if (!premier) return [];
+    const out = [];
+    for (let ym = moisAvant(today().slice(0, 7)); ym >= String(premier).slice(0, 7) && out.length < 12; ym = moisAvant(ym)) out.push(ym);
+    return out;                                                    // du plus récent au plus ancien ; le mois en cours n'est pas fini
+  }
+  // cours d'une date passée ramenés aux quantités du journal (ajustées des fractionnements postérieurs)
+  const prixAjuste = (code, date, prix) => prix / (S.fract || []).filter((x) => x.ticker === code && String(date) < String(x.date)).reduce((a, x) => a * +x.facteur, 1);
+  function valeurAu(date, cours) {
+    const L = replay(S.ops.filter((o) => String(o.date) <= date));
+    let v = L.cash, manque = 0;
+    const pos = new Map();
+    for (const p of L.positions) {
+      const c = cours.prix.get(p.code);
+      if (ok(c)) { const px = prixAjuste(p.code, cours.date || date, c); v += p.quantite * px; pos.set(p.code, { q: p.quantite, px }); }
+      else { v += p.cout; manque++; pos.set(p.code, { q: p.quantite, px: null }); }
+    }
+    return { v, pos, manque };
+  }
+  const indiceAu = (date) => { let x = null; for (const i of S.indices || []) if (i.code === "BRVMC" && i.date <= date && ok(i.cloture) && (!x || i.date > x.date)) x = i; return x; };
+  async function rapportMois(ym) {
+    S.coursHist ||= new Map();
+    const d0 = finMois(moisAvant(ym)), d1 = finMois(ym);
+    for (const d of [d0, d1]) if (!S.coursHist.has(d)) S.coursHist.set(d, await api.coursAu(d));
+    const c0 = S.coursHist.get(d0), c1 = S.coursHist.get(d1);
+    const a = valeurAu(d0, c0), b = valeurAu(d1, c1);
+    const ops = S.ops.filter((o) => String(o.date) > d0 && String(o.date) <= d1);
+    const jours = (+d1.slice(8)) || 30;
+    let flux = 0, pondere = 0, dividendes = 0;
+    for (const o of ops) {
+      const m = +o.montant || 0, f = o.type === "DEPOT" ? m : o.type === "RETRAIT" ? -m : 0;
+      if (f) { flux += f; pondere += f * (jours - (+String(o.date).slice(8)) + 1) / jours; }
+      if (o.type === "DIVIDENDE" && m > 0) dividendes += m;
+    }
+    const gain = b.v - a.v - flux, base = a.v + pondere;
+    const i0 = indiceAu(d0), i1 = indiceAu(d1);
+    // lignes : du cours de début (ou du prix d'achat du mois) au cours de fin (ou au prix de vente du mois)
+    const moyen = (code, type) => { const l = ops.filter((o) => o.ticker === code && o.type === type && +o.quantite > 0);
+      const q = l.reduce((s, o) => s + +o.quantite, 0); return q ? l.reduce((s, o) => s + +o.quantite * +o.prix, 0) / q : null; };
+    const lignes = [...new Set([...a.pos.keys(), ...b.pos.keys()])].map((code) => {
+      const deb = a.pos.get(code)?.px ?? moyen(code, "ACHAT"), fin = b.pos.get(code)?.px ?? moyen(code, "VENTE");
+      return { code, perf: ok(deb) && ok(fin) && deb > 0 ? fin / deb - 1 : null };
+    }).filter((l) => ok(l.perf)).sort((x, y) => y.perf - x.perf);
+    return { ym, d0, d1, debut: a.v, fin: b.v, flux, gain, perf: base > 0 ? gain / base : null, dividendes, ops,
+      marche: i0 && i1 && i0.date < i1.date ? i1.cloture / i0.cloture - 1 : null, lignes,
+      incomplet: (!c0.date && a.pos.size) || (!c1.date && b.pos.size) || a.manque || b.manque, coursDepuis: c0.date };
+  }
+  function rapportHtml(x, pdf) {
+    const jj = (iso) => D(iso).slice(0, 5), larg = (v, m) => Math.max(2, Math.min(100, Math.round(Math.abs(v || 0) / (m || 1) * 100)));
+    const m = Math.max(Math.abs(x.perf || 0), Math.abs(x.marche || 0), 0.05);
+    const libOp = (o) => `${esc(TYPES_OP[o.type] || o.type)}${o.ticker ? ` ${o.quantite ? N(+o.quantite) + " " : ""}${esc(o.ticker)}` : ""}`;
+    const montantOp = (o) => (o.type === "ACHAT" || o.type === "VENTE") && ok(o.quantite) && ok(o.prix) ? +o.quantite * +o.prix : +o.montant || 0;
+    const meilleure = x.lignes[0], moins = x.lignes.length > 1 ? x.lignes[x.lignes.length - 1] : null;
+    return `${x.incomplet ? `<p class="notice info small">Certains cours de ce mois ne sont pas disponibles${x.coursDepuis ? "" : " (historique des cours encore trop court)"} : les lignes concernées sont comptées à leur prix d'achat.</p>` : ""}
+      <section class="card rap-perf"><h3>Performance du mois</h3>
+        <div class="rap-b"><div class="rap-l"><span>Mon portefeuille</span><b class="${cls(x.perf)}">${P(x.perf)}</b></div><div class="rap-j"><i style="width:${larg(x.perf, m)}%"></i></div></div>
+        <div class="rap-b"><div class="rap-l"><span>BRVM Composite</span><b class="${cls(x.marche)}">${P(x.marche)}</b></div>${ok(x.marche) ? `<div class="rap-j marche"><i style="width:${larg(x.marche, m)}%"></i></div>` : ""}</div>
+        <p class="small muted">Hors versements et retraits : l'argent ajouté n'est pas compté comme un gain.</p></section>
+      <section class="card rap-chiffres">
+        <div><span>Valeur au ${jj(x.d0)}</span><b class="num">${F(x.debut)}</b></div><div><span>Valeur au ${jj(x.d1)}</span><b class="num">${F(x.fin)}</b></div>
+        <div><span>${x.flux >= 0 ? "Argent versé à la SGI" : "Argent retiré de la SGI"}</span><b class="num">${F(Math.abs(x.flux))}</b></div><div><span>Dividendes reçus</span><b class="num">${F(x.dividendes)}</b></div>
+        <div class="rap-gain"><span><b>${x.gain >= 0 ? "Gain net du mois" : "Perte nette du mois"}</b><span class="small muted">Hors versements et retraits</span></span><b class="num ${cls(x.gain)}">${x.gain > 0 ? "+" : ""}${F(x.gain)}</b></div></section>
+      ${meilleure ? `<section class="card rap-lignes"><h3>Mes lignes ce mois</h3>
+        <div class="rap-li"><span>${moins ? "Meilleure" : "Ma ligne"} : <b>${esc(meilleure.code)}</b></span><b class="${cls(meilleure.perf)}">${P(meilleure.perf)}</b></div>
+        ${moins ? `<div class="rap-li"><span>Moins bonne : <b>${esc(moins.code)}</b></span><b class="${cls(moins.perf)}">${P(moins.perf)}</b></div>` : ""}</section>` : ""}
+      <section class="card rap-ops"><h3>Opérations du mois</h3>${x.ops.length
+        ? `<ul>${x.ops.map((o) => `<li><span>${jj(o.date)} · ${libOp(o)}</span><b class="num">${F(montantOp(o))}</b></li>`).join("")}</ul>`
+        : `<p class="small muted">Aucune opération ce mois-ci.</p>`}</section>
+      ${pdf ? "" : `<button type="button" class="btn primary rap-pdf" data-rap-pdf><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger en PDF</button>`}
+      <p class="small muted">Calculé à partir de votre journal et des cours de clôture publiés par la BRVM. Données passées : ni un conseil ni une recommandation.</p>`;
+  }
+  async function ouvrirRapport() {
+    let d = $("#dlg-rap");
+    if (!d) {
+      document.body.insertAdjacentHTML("beforeend", `<dialog id="dlg-rap" class="div-dlg rap-dlg" aria-labelledby="rap-t"><div class="div-c">
+        <div class="div-h"><h2 id="rap-t">Rapport mensuel</h2><button type="button" class="btn small" data-rap-fermer>Fermer</button></div>
+        <div class="rap-nav"><button type="button" class="rap-fl" data-rap-mois="-1" aria-label="Mois précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <b class="rap-mois" aria-live="polite"></b>
+          <button type="button" class="rap-fl" data-rap-mois="1" aria-label="Mois suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+        <div class="rap-corps" aria-live="polite"></div></div></dialog>`);
+      d = $("#dlg-rap");
+      d.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button"); if (!b) return;
+        if (b.hasAttribute("data-rap-fermer")) return d.close();
+        if (b.dataset.rapMois) { S.ui.rapI = Math.max(0, Math.min(moisDisponibles().length - 1, (S.ui.rapI || 0) - +b.dataset.rapMois)); return afficher(); }
+        if (b.hasAttribute("data-rap-pdf")) return imprimerRapport();
+      });
+    }
+    const corps = $(".rap-corps", d), liste = moisDisponibles();
+    const afficher = async () => {
+      const i = S.ui.rapI || 0, ym = liste[i];
+      $(".rap-mois", d).textContent = ym ? NOM_MOIS(ym).replace(/^./, (c) => c.toUpperCase()) : "";
+      $('[data-rap-mois="-1"]', d).disabled = i >= liste.length - 1;
+      $('[data-rap-mois="1"]', d).disabled = i <= 0;
+      if (!ym) { corps.innerHTML = `<p class="small muted">Le premier rapport sera disponible le 1er du mois qui suit votre première opération.</p>`; return; }
+      corps.innerHTML = `<p class="muted">Calcul du rapport…</p>`;
+      try { S.rapport = await rapportMois(ym); if (liste[S.ui.rapI || 0] === ym) corps.innerHTML = rapportHtml(S.rapport); }
+      catch (e) { corps.innerHTML = `<p class="small muted">Le rapport de ce mois n'a pas pu être calculé. Réessayez dans un instant.</p>`; }
+    };
+    S.ui.rapI = 0;
+    if (!d.open) d.showModal();
+    if (!acces(2)) { $(".rap-nav", d).hidden = true; corps.innerHTML = verrou(2, "Le rapport mensuel de votre portefeuille, en PDF"); return; }
+    $(".rap-nav", d).hidden = false;
+    afficher();
+  }
+  // « Télécharger en PDF » : une page A4 qui reprend le rapport, imprimée par le navigateur (choisir « Enregistrer en PDF »)
+  function imprimerRapport() {
+    const x = S.rapport; if (!x) return;
+    $("#rapport-print")?.remove();
+    const prenom = S.profil?.prenom ? esc(S.profil.prenom) + " · " : "";
+    document.body.insertAdjacentHTML("beforeend", `<div id="rapport-print"><header><b>Bafi Finance</b><span>${prenom}Rapport mensuel · ${esc(NOM_MOIS(x.ym))}</span>
+      <span class="small">Édité le ${D(today())}</span></header>${rapportHtml(x, true)}</div>`);
+    document.documentElement.classList.add("imprime-rapport");
+    const fin = () => { document.documentElement.classList.remove("imprime-rapport"); $("#rapport-print")?.remove(); window.removeEventListener("afterprint", fin); };
+    window.addEventListener("afterprint", fin);
+    window.print();
+  }
+  document.addEventListener("click", (ev) => { if (ev.target.closest?.("[data-rapport]")) ouvrirRapport(); });
 
   // ---------------------------------------------------------------- B2 : planchers (validé le 15/12/2026 avec réserve)
   // La règle : le plancher automatique (plancher suiveur de la vue v_alertes_positions), suivi en permanence.
