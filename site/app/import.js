@@ -73,10 +73,12 @@
 
   // Fenêtre refermée sans rien enregistrer (Annuler, Fermer, touche Échap) : l'annulation est confirmée
   // (cahier CT-BAF-01 : CT-BAF-084 / ANO-013). « silence » : enregistrement réussi ou départ vers les formules.
-  let silence = false;
+  // « parImport » : fenêtre ouverte par « Importer un document » ; si l'on passe ensuite au point de départ puis qu'on annule,
+  // c'est toujours l'import qui est annulé (retest CT-BAF-084 du 18/12/2026, C22).
+  let silence = false, parImport = false;
   dlg.addEventListener("close", () => {
     if (silence || !app) { silence = false; return; }
-    const depart = !$(".imp-depart", dlg).hidden;
+    const depart = !parImport && !$(".imp-depart", dlg).hidden;
     app.toast(depart ? "Point de départ annulé." : "Import annulé.", { detail: "Aucune opération n'a été ajoutée à votre journal." });
   });
   dlg.addEventListener("click", (ev) => { if (ev.target.closest("[data-formules]")) silence = true; }, true);
@@ -102,7 +104,7 @@
     $(".imp-vers-depart", dlg).hidden = !!app.operations().length;
     $("#imp-titre", dlg).textContent = "Importer un document de ma SGI";
     etape("choix");
-    silence = false;
+    silence = false; parImport = true;
     dlg.showModal();
   }
 
@@ -122,7 +124,7 @@
     $(".imp-depart .msg", dlg).textContent = "";
     afficherDepart();
     etape("depart");
-    if (!dlg.open) { silence = false; dlg.showModal(); }
+    if (!dlg.open) { silence = false; parImport = false; dlg.showModal(); }
   }
   const valeurJour = (x) => { const c = app.cours(x.code); return x.quantite > 0 ? x.quantite * (c > 0 ? c : x.pru || 0) : 0; };
   function afficherDepart() {
